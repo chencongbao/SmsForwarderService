@@ -24,6 +24,16 @@ class Dashboard
     {
         $this->guard($page);
 
+        if (in_array($page, ['rules', 'channels'], true)) {
+            $type = request('type', 'sms');
+            abort_unless(is_string($type) && isset(ForwardRule::TYPES[$type]), 404);
+            $policy = RuleManager::read();
+            $sources = $policy['sources'][$type] ?? [];
+            $html = view('sfs::rules', compact('policy', 'type', 'sources', 'page'))->render();
+
+            return response($content->header($page === 'channels' ? '发送通道' : '转发规则')->body($html)->render())->header('Cache-Control', 'private, no-store');
+        }
+
         return response($this->render($content, $page)->render())->header('Cache-Control', 'private, no-store');
     }
 
@@ -32,13 +42,13 @@ class Dashboard
         $settings = DB::table('sfs_settings')->first();
         $url = Hub::url();
         $devices = DB::table('sfs_devices')->select(['id', 'status', 'name', 'last_seen', 'online', 'sims', 'battery', 'network', 'version', 'enabled', 'accepted', 'revision'])->orderByDesc('created_at')->paginate(30);
-        $rules = DB::table('sfs_rules')->whereIn('device_id', $devices->pluck('id'))->get()->groupBy('device_id');
+        $preferences = $page === 'config' ? DB::table('sms_device_policies')->whereIn('device_id', $devices->pluck('id'))->pluck('settings', 'device_id') : collect();
         $rows = match ($page) {
             'sms','notification' => DB::table('sfs_messages')->where('type', $page)->latest('id')->paginate(30),
             'logs' => DB::table('sfs_logs')->latest('id')->paginate(30),
             default => $devices,
         };
-        $view = view('sfs::dashboard', compact('settings', 'url', 'devices', 'rows', 'rules', 'page', 'qr'))->render();
+        $view = view('sfs::dashboard', compact('settings', 'url', 'devices', 'rows', 'preferences', 'page', 'qr'))->render();
 
         return $content->header(Install::PAGES[$page])->body($view);
     }
@@ -47,6 +57,44 @@ class Dashboard
     {
         $this->guard($page);
         abort_unless(hash_equals($r->session()->token(), (string) $r->input('_token')), 419);
+        if (in_array($page, ['rules', 'channels'], true)) {
+            try {
+                if ($r->input('action') === 'channel_check') {
+                    $request = $r->validate(['id' => 'nullable|uuid']);
+                    $policy = RuleManager::read();
+                    $old = array_column($policy['channels'] ?? [], null, 'id')[$request['id'] ?? ''] ?? null;
+                    ForwardChannel::parse($r->all(), $old);
+
+                    return response()->json(['checked' => true]);
+                }
+                if ($r->input('action') === 'test') {
+                    $rule = ForwardRule::parse($r->all());
+                    $m = $r->validate(['sample.source' => 'nullable|string|max:160', 'sample.content' => 'nullable|string|max:8192',
+                        'sample.uid' => 'nullable|integer|min:0', 'sample.title' => 'nullable|string|max:256', 'sample.call_type' => 'nullable|string|max:32',
+                        'sample.slot' => 'required|integer|between:-1,1', 'sample.time' => 'nullable|date_format:Y-m-d\TH:i',
+                    ])['sample'];
+                    $policy = RuleManager::read();
+                    $zone = $policy['zone'] ?? config('app.timezone');
+                    $m['type'] = $rule['type'];
+                    $m['slot'] = (int) $m['slot'];
+                    $m['received_at'] = (new \DateTimeImmutable(($m['time'] ?? null) ?: 'now', new \DateTimeZone($zone)))->getTimestamp();
+                    $match = ForwardRule::matches($rule, $m, $zone);
+
+                    return response()->json(['matched' => $match, 'output' => $match ? ForwardRule::render($rule, $m, $zone) : '']);
+                }
+
+                return response()->json(RuleManager::save($r->all(), (int) Admin::user()->getKey()));
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                return response()->json(['message' => collect($e->errors())->flatten()->first()], 422);
+            }
+        }
+        if ($page === 'config' && $r->input('action') === 'preferences') {
+            $a = $r->validate(['id' => 'required|uuid', 'revision' => 'required|integer|min:1',
+                'heartbeat_minutes' => 'required|integer|in:15,20,30', 'retries' => 'required|integer|between:0,10']);
+            DevicePolicy::update($a['id'], (int) $a['revision'], ['heartbeat_minutes' => (int) $a['heartbeat_minutes'], 'retries' => (int) $a['retries']], (int) Admin::user()->getKey());
+
+            return redirect()->route('sfs.show', ['page' => 'config']);
+        }
         $actor = 'admin:'.Admin::user()->getKey();
         if ($page === 'settings') {
             $url = strtolower(rtrim(trim((string) $r->input('url')), '/'));

@@ -3,7 +3,6 @@
 namespace Chencongbao\SmsForwarderService;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 class Install extends Command
 {
@@ -11,7 +10,7 @@ class Install extends Command
 
     protected $description = '安装短信转发服务的独立表和配置';
 
-    public const PAGES = ['devices' => '设备管理', 'sims' => 'SIM 卡管理', 'sms' => '短信记录', 'notification' => '通知记录', 'rules' => '转发规则', 'config' => '设备配置', 'logs' => '通信日志', 'settings' => '系统设置'];
+    public const PAGES = ['devices' => '设备管理', 'sims' => 'SIM 卡管理', 'sms' => '短信记录', 'notification' => '通知记录', 'rules' => '转发规则', 'config' => '设备配置', 'logs' => '通信日志', 'settings' => '系统设置', 'channels' => '发送通道'];
 
     public function handle(): int
     {
@@ -24,6 +23,7 @@ class Install extends Command
         if ($this->call('migrate', ['--path' => [realpath(__DIR__.'/../database/migrations')], '--realpath' => true, '--force' => true]) !== 0) {
             return 1;
         }
+
         return 0;
     }
 

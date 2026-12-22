@@ -70,7 +70,7 @@ class Hub
     public static function signed(string $op, string $body, string $id, string $timestamp, string $nonce, string $signature): array
     {
         abort_unless(in_array($op, ['heartbeat', 'message'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
-        [$result,$event] = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature) {
+        $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature) {
             $d = DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first();
             abort_unless($d && $d->secret, 401);
             $canonical = implode("\n", ['POST', '/api/sms-forwarder/v1/'.$op, $id, $timestamp, $nonce, hash('sha256', $body)]);
@@ -80,35 +80,54 @@ class Hub
                 return [['status' => 'pending'], null];
             }
             abort_unless($d->status === 'active', 403);
+            $column = config('sms-forwarder.owner_column');
+            if ($column !== null && isset($d->{$column})) {
+                abort_unless(app()->bound(DeviceOwner::class) && app(DeviceOwner::class)->active((int) $d->{$column}), 401);
+            }
             $data = json_decode($body, true);
             abort_unless(is_array($data), 422);
+            $policy = DevicePolicy::read($id);
             $rules = DB::table('sfs_rules')->where('device_id', $id)->get(['type', 'source']);
             if ($op === 'heartbeat') {
                 $a = self::validate($data, ['battery' => 'nullable|integer|min:0|max:100', 'network' => 'nullable|string|max:32', 'version' => 'nullable|string|max:64', 'sims' => 'sometimes|array|max:4', 'sims.*' => 'array:slot,carrier', 'sims.*.slot' => 'required|integer|between:0,3', 'sims.*.carrier' => 'nullable|string|max:64', 'accepted' => 'required|integer|min:0']);
                 $a['sims'] = json_encode($a['sims'] ?? []);
-                $a['accepted'] = (int) $a['accepted'] === (int) $d->revision ? $d->revision : 0;
+                $config = Forwarding::heartbeat($d, $data, $policy, $rules);
+                $a['accepted'] = $config['enabled'] && (int) $a['accepted'] === (int) $d->revision ? $d->revision : 0;
                 DB::table('sfs_devices')->where('id', $id)->update($a + ['last_seen' => now(), 'online' => true, 'updated_at' => now()]);
                 if (! $d->online) {
                     self::audit('online', $id);
                 }
 
-                return [['status' => 'active', 'revision' => (int) $d->revision, 'enabled' => (bool) $d->enabled, 'rules' => $rules, 'heartbeat_seconds' => config('sms-forwarder.heartbeat_seconds')], $d->online ? null : new Events\DeviceOnline($id)];
+                return [$config, $d->online ? null : new Events\DeviceOnline($id)];
             }
+            abort_unless(in_array($data['type'] ?? null, ['sms', 'notification'], true), 403);
             $a = self::validate($data, ['message_id' => 'required|uuid', 'type' => 'required|in:sms,notification', 'source' => 'required|string|max:160', 'content' => 'required|string|max:8192', 'received_at' => 'required|integer|min:1', 'slot' => 'nullable|integer|between:-1,3', 'title' => 'nullable|string|max:256', 'revision' => 'required|integer']);
             abort_unless($d->enabled && (int) $d->accepted === (int) $d->revision && (int) $a['revision'] === (int) $d->revision && $rules->contains(fn ($r) => $r->type === $a['type'] && $r->source === $a['source']), 403);
+            $matched = Forwarding::matchMessage($d, $policy, $data);
             $mid = $a['message_id'];
             $key = ['device_id' => $id, 'message_id' => $mid];
             if (DB::table('sfs_messages')->where($key)->exists()) {
-                return [['duplicate' => true], null];
+                return [['duplicate' => true, 'delivery' => 'duplicate'], null];
             }
             DB::table('sfs_messages')->insert($key + ['type' => $a['type'], 'payload' => Crypt::encryptString(json_encode($a, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 'created_at' => now()]);
             self::audit('received.'.$a['type'], $id);
             $class = $a['type'] === 'sms' ? Events\SmsReceived::class : Events\NotificationReceived::class;
 
-            return [['duplicate' => false], new $class($id, $mid, $a)];
+            return [['duplicate' => false], new $class($id, $mid, $a), isset($matched['id']) ? [$policy, $matched, $data] : null];
         }, 3);
+        [$result,$event] = $outcome;
         if ($event) {
             self::notify($event);
+        }
+
+        // Never send inside the retried database transaction.
+        if (isset($outcome[2])) {
+            try {
+                $sent = app(ChannelDelivery::class)->deliver($id, ...$outcome[2]);
+            } catch (\Throwable $e) {
+                $sent = false;
+            }
+            $result['delivery'] = $sent ? 'sent' : 'failed';
         }
 
         return $result;

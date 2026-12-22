@@ -2,23 +2,29 @@
 
 Laravel 9 / PHP 8.1+ / Dcat Admin 2。独立 Composer 包，不依赖支付模型，不执行订单匹配、入账或回调。
 
-## 安装
+## 本地安装与升级
 
-在已安装 Dcat 的 Laravel 宿主根目录执行。Composer 直接读取 GitHub 仓库的版本标签，无需复制源码目录或安装全局插件。机器需具备该仓库的读取权限，请通过服务器原有的凭据管理方式提供访问权限。
+当前工作树包含全局规则和通道功能，尚未发布。v1.0.0 不包含本次改动。测试环境使用 Laravel 9.52.23、Dcat Admin 2.2.3-beta、PHP 8.1 和独立的 SQLite 数据库。新建环境时先核对框架依赖的安全公告和升级方案。
 
-```sh
-composer config repositories.sms-forwarder git https://github.com/chencongbao/SmsForwarderService.git
-composer require chencongbao/sms-forwarder-service:1.0.0
-php artisan sms-forwarder:install
-```
+本地开发时在宿主 Composer 中注册本包的 path 仓库并启用 symlink。此路径应指向包含本文件的独立仓库。发布正式标签后再用可访问的 VCS 仓库和正式版本更新宿主锁文件。不要将本地 path 锁文件单独部署到服务器。
 
-如果宿主已提交 composer.json 和 composer.lock，部署时直接运行 composer install，再执行 php artisan sms-forwarder:install。安装命令可重复执行，只运行包内迁移。生产环境在确认数据库、备份和发布范围后使用 --force。开发仓库 packages/chencongbao/SmsForwarderService 不参与线上版本的加载。后续更新请先发布新标签，再显式更新宿主版本和锁文件。
+    composer config repositories.sms-forwarder path packages/chencongbao/SmsForwarderService
+    composer require chencongbao/sms-forwarder-service:dev-main
+    php artisan sms-forwarder:install
 
-确保 APP_KEY 固定、数据库已备份、Laravel 调度器每分钟运行。生产安装需要确认。仅迁移包内表，发布配置，不写入角色、权限或菜单表。若宿主启用了配置或路由缓存，按宿主发布流程重建缓存。仅 Dcat 超级管理员可访问。NPR 在开发工具中合并 Chencongbao\SmsForwarderService\Install::helperNodes(1)，其他宿主在超级管理员菜单下合并同样的节点即可，无需分配权限。安装后检查 /admin/sms-forwarder/devices（后台前缀取宿主配置）。
+包使用 Laravel 自动发现。安装命令发布配置并执行包内迁移，也支持标准 artisan migrate。迁移前备份数据库，保留原 APP_KEY、迁移历史和现有表。旧版已执行的绑定与全局规则迁移沿用原文件名，旧设备设置表存在时不会重建。已有宿主若使用自定义设备所有者字段，必须在升级前设置 owner_column 为现有字段名，不要在安装后随意变更。
+
+管理员入口默认在 Dcat 菜单底部显示，只对超级管理员开放，不写权限表。宿主如需在开发工具下显示，可将 menu_in_helpers 设为 true，并在超级管理员菜单构建时分发 admin.helper-nodes 事件，参数为父节点 ID，将返回的节点列表合并到同一个菜单树。菜单、规则编辑器、设备配置、通道、同步和日志由包提供。
+
+## 账号接入与事件
+
+默认支持独立配对和二维码。可选账号登录由宿主绑定 DeviceOwner 接口，lockName 在事务中锁定并校验账号，active 校验存量设备所有者。宿主将已经通过身份认证和限流的 POST 路由指向 DeviceBinding::bind。未绑定账号适配器时，拒绝账号绑定和已有账号设备的访问。包不读取宿主用户表或处理订单。
+
+所有设备共用短信、通话、应用规则与发送通道。通话仅在手机筛选。手机需要确认对应来源及接收方。启用高级通道参数需 managed_version 3 或更高，不兼容的旧设备会停用上报。检查配置只校验字段，不发送真实消息。设备配置单独控制心跳及重试，修改时保留宿主自定义字段。
 
 在系统设置填写 API 的 HTTPS 根地址（无路径），或配置 SMS_FORWARDER_URL，默认 APP_URL。反代必须传递正确 host 和协议，宿主 API 白名单需允许该域名。请关闭对这三个 API 的请求体、响应体和认证头记录，不在生产开启调试。手机端填相同域名申请，管理员对照手机输入八位配对码；或后台生成有效期五分钟的单次二维码，手机扫码后确认域名。可关闭公开申请，仅用二维码。
 
-转发规则按来源号码或应用包名逐行精确匹配，默认空。设备配置中启用后，手机同步并确认具体规则，另需开启对应系统权限和客户端转发开关。修改配置会立即使旧授权失效。SIM 页面仅展示卡槽、运营商，不采集卡号和手机号。默认每 15 分钟心跳，Android 省电可能推迟。每 5 分钟执行 sms-forwarder:maintain，默认 45 分钟离线、24 小时清理待审核设备、30 天清理消息和日志。设备撤销后旧密钥失效，已保存历史记录按保留期清理。
+来源授权默认空。设备配置中启用后，手机同步并确认具体规则，另需开启对应系统权限和客户端转发开关。修改配置会立即使旧授权失效。SIM 页面仅展示卡槽、运营商，不采集卡号和手机号。默认每 15 分钟心跳，Android 省电可能推迟。每 5 分钟执行 sms-forwarder:maintain，默认 45 分钟离线、24 小时清理待审核设备、30 天清理消息和日志。设备撤销后旧密钥失效，已保存历史记录按保留期清理。
 
 ## 协议 v1
 
@@ -30,4 +36,4 @@ POST /api/sms-forwarder/v1/{register,heartbeat,message}，application/json，最
 
 ## 测试与回退
 
-运行 php tests/run.php，使用临时配置和内存 SQLite，不读取宿主业务库。上线前另行验证 MySQL、权限、HTTPS、调度、设备离线与撤销。出现未授权上报、计数不符或异常流量时先停用入口并撤销绑定。卸载时先备份、停用调度和移除开发工具中的菜单接入，再移除 Composer 依赖并重建缓存。保留数据表和 APP_KEY，迁移 down 会删除全部包数据，不可直接在业务库试跑。
+安装开发依赖后运行 composer test，使用临时配置和内存 SQLite，不读取宿主业务库。上线前另行验证 MySQL、权限、HTTPS、调度、设备离线与撤销。出现未授权上报、计数不符或异常流量时先停用入口并撤销绑定。卸载时先备份、停用调度和移除开发工具中的菜单接入，再移除 Composer 依赖并重建缓存。保留数据表和 APP_KEY，迁移 down 会删除全部包数据，不可直接在业务库试跑。

@@ -14,6 +14,16 @@ class ServiceProvider extends \Illuminate\Support\ServiceProvider
 
     public function boot()
     {
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        if (config('sms-forwarder.menu_in_helpers', false)) {
+            $this->app['events']->listen('admin.helper-nodes', fn (int $parent) => Install::helperNodes($parent));
+        } else {
+            $this->app['events']->listen('admin:booted', static function () {
+                if (\Dcat\Admin\Admin::user()?->isAdministrator()) {
+                    \Dcat\Admin\Admin::menu()->add(Install::helperNodes(0), 20);
+                }
+            });
+        }
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'sfs');
         $this->publishes([__DIR__.'/../config/sms-forwarder.php' => config_path('sms-forwarder.php')], 'sfs-config');
         if ($this->app->runningInConsole()) {

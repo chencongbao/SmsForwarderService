@@ -19,7 +19,6 @@
 @if($qr)<img alt="绑定二维码" src="data:image/svg+xml;base64,{{ $qr }}"><p>5 分钟有效，仅提供给要绑定的手机。</p>@endif
 <p class="mt-2">核对手机显示的配对码后批准。绑定后请设置转发规则、启用设备配置，并在手机上确认。</p>
 @endif
-@if($page==='rules')<p>每行一个精确来源，留空表示不接收该类型。变更后手机须重新确认。</p>@endif
 <div class="table-responsive"><table class="table"><thead><tr>
 @if($page==='logs')<th>时间</th><th>设备</th><th>操作方</th><th>动作</th>
 @elseif(in_array($page,['sms','notification']))<th>入库时间</th><th>设备 / 卡槽</th><th>来源</th><th>内容</th>
@@ -54,15 +53,21 @@ SIM {{ $sim['slot']+1 }} · {{ $sim['carrier']??'未知运营商' }}<br>
 @elseif($row->status==='active')
 <form method="post" action="{{ route('sfs.save',$page) }}">@csrf
 <input type="hidden" name="id" value="{{ $row->id }}">
-@if($page==='rules')
-@foreach(['sms'=>'短信来源号码','notification'=>'通知应用包名'] as $type=>$label)
-<label>{{ $label }}</label><textarea name="{{ $type }}" class="form-control mb-1">{{ $rules->get($row->id,collect())->where('type',$type)->pluck('source')->implode("\n") }}</textarea>
-@endforeach
-@else
 <input name="name" required maxlength="80" value="{{ $row->name }}">
 <label><input type="checkbox" name="enabled" value="1" @checked($row->enabled)> 启用上报</label>
-@endif
 <button class="btn btn-primary">保存</button></form>
+@php($prefs=json_decode($preferences[$row->id] ?? '{}',true)+\Chencongbao\SmsForwarderService\DevicePolicy::DEFAULTS)
+<form method="post" action="{{ route('sfs.save','config') }}" class="mt-2">@csrf
+<input type="hidden" name="id" value="{{ $row->id }}">
+<input type="hidden" name="revision" value="{{ $row->revision }}">
+<label>心跳间隔 <select name="heartbeat_minutes">
+@foreach([15,20,30] as $minutes)
+<option value="{{ $minutes }}" @selected($prefs['heartbeat_minutes']==$minutes)>{{ $minutes }} 分钟</option>
+@endforeach
+</select></label>
+<label>失败重试次数 <input type="number" min="0" max="10" required name="retries" value="{{ $prefs['retries'] }}"></label>
+<button name="action" value="preferences" class="btn btn-primary">保存通信设置</button>
+</form>
 @else — @endif
 </td>
 @endif

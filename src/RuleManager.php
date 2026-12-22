@@ -1,0 +1,159 @@
+<?php
+
+namespace Chencongbao\SmsForwarderService;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+final class RuleManager
+{
+    public static function read(bool $lock = false): array
+    {
+        $q = DB::table('sms_forwarding_config')->where('id', 1);
+        $row = ($lock ? $q->lockForUpdate() : $q)->first();
+        abort_unless($row, 503, '全局转发配置未初始化');
+
+        return ['global_revision' => (int) $row->revision] + json_decode($row->settings, true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    // SmsForwarderService checks exact sources per device. Its rows are a projection,
+    // never the editing surface. Newly activated phones receive them on first sync.
+    public static function projectSources(string $device, array $groups): void
+    {
+        foreach ($groups as $type => $sources) {
+            $q = DB::table('sfs_rules')->where('device_id', $device)->where('type', $type);
+            $existing = (clone $q)->pluck('source')->all();
+            sort($existing, SORT_STRING);
+            sort($sources, SORT_STRING);
+            if ($existing === $sources) {
+                continue;
+            }
+            $q->delete();
+            foreach ($sources as $source) {
+                DB::table('sfs_rules')->insert(['device_id' => $device, 'type' => $type, 'source' => $source]);
+            }
+        }
+    }
+
+    public static function save(array $data, int $actor): array
+    {
+        $a = Validator::make($data, [
+            'device_id' => 'prohibited', 'revision' => 'required|integer|min:1',
+            'type' => ['required', Rule::in(array_keys(ForwardRule::TYPES))],
+            'action' => 'required|in:save,delete,toggle,up,down,reset,sources,copy,channel_save,channel_toggle,channel_delete',
+            'id' => 'nullable|uuid', 'sources' => 'nullable|string|max:8200',
+        ])->validate();
+        $action = $a['action'];
+        $type = $a['type'];
+        $item = $action === 'save' ? ForwardRule::parse($data) : null;
+
+        return DB::transaction(function () use ($actor, $a, $type, $action, $item, $data) {
+            $policy = self::read(true);
+            abort_unless($policy['global_revision'] === (int) $a['revision'], 409, '全局配置已改变，请刷新后重试');
+            $revision = $policy['global_revision'] + 1;
+            unset($policy['global_revision']);
+            $rules = $policy['forward'][$type] ?? [];
+            $id = $a['id'] ?? null;
+            $index = array_search($id, array_column($rules, 'id'), true);
+            if ($action === 'sources') {
+                abort_if($type === 'call', 422);
+                $sources = array_unique(array_filter(array_map('trim', preg_split('/\R/', $a['sources'] ?? '')), 'strlen'));
+                $policy['sources'][$type] = array_values($sources);
+                if (array_sum(array_map('count', $policy['sources'])) > 50) {
+                    throw ValidationException::withMessages(['sources' => '全局最多 50 个精确来源']);
+                }
+                foreach ($sources as $source) {
+                    if (mb_strlen($source) > 160 || str_contains($source, '*')) {
+                        throw ValidationException::withMessages(['sources' => '每行一个精确来源，最多 160 个字符，不支持 *']);
+                    }
+                }
+            } else {
+                if (str_starts_with($action, 'channel_')) {
+                    $channels = $policy['channels'] ?? [];
+                    $pos = array_search($id, array_column($channels, 'id'), true);
+                    if ($id || $action !== 'channel_save') {
+                        abort_if($pos === false, 409, '通道不存在');
+                    }
+                    if ($action === 'channel_delete') {
+                        foreach ($policy['forward'] ?? [] as $group) {
+                            foreach ($group as $r) {
+                                if (in_array($id, $r['channels'], true)) {
+                                    throw ValidationException::withMessages(['id' => '请先解除规则引用']);
+                                }
+                            }
+                        }
+                        array_splice($channels, $pos, 1);
+                    } elseif ($action === 'channel_toggle') {
+                        $channels[$pos]['enabled'] = ! $channels[$pos]['enabled'];
+                    } else {
+                        $channel = ForwardChannel::parse($data, $id ? $channels[$pos] : null);
+                        $channels[$id ? $pos : count($channels)] = ['id' => $id ?: (string) Str::uuid()] + $channel;
+                    }
+                    abort_if(count($channels) > 30, 422, '全局最多 30 个通道');
+                    $policy['channels'] = array_values($channels);
+                } elseif ($action === 'reset') {
+                    unset($policy['forward'][$type]);
+                } else {
+                    if ($item && array_diff($item['channels'], array_merge(['local', 'archive'], array_column($policy['channels'] ?? [], 'id')))) {
+                        throw ValidationException::withMessages(['channels' => '通道不存在，请刷新重试']);
+                    }
+                    if ($action === 'save' && ! $id) {
+                        $rules[] = ['id' => (string) Str::uuid()] + $item;
+                    } else {
+                        abort_if($index === false, 409, '规则不存在');
+                        switch ($action) {
+                            case 'save': $rules[$index] = ['id' => $id] + $item;
+                                break;
+                            case 'toggle': $rules[$index]['enabled'] = ! $rules[$index]['enabled'];
+                                break;
+                            case 'delete': array_splice($rules, $index, 1);
+                                break;
+                            case 'copy':
+                                $rules[] = ['id' => (string) Str::uuid(), 'enabled' => false, 'name' => mb_substr($rules[$index]['name'], 0, 60).' 副本'] + $rules[$index];
+                                break;
+                            default:
+                                $to = $index + ($action === 'up' ? -1 : 1);
+                                abort_unless(isset($rules[$to]), 422);
+                                [$rules[$index],$rules[$to]] = [$rules[$to], $rules[$index]];
+                        }
+                    }
+                    if (count($rules) > 30) {
+                        throw ValidationException::withMessages(['rules' => '每类最多 30 条规则']);
+                    }
+                    $policy['forward'][$type] = $rules;
+                }
+                foreach ($policy['forward'] ?? [] as $group) {
+                    foreach ($group as $r) {
+                        if (count($r['channels']) > 1 && ForwardChannel::local($policy, $r)) {
+                            throw ValidationException::withMessages(['channels' => '手机确认通道只能单独使用']);
+                        }
+                    }
+                }
+                if (empty($policy['forward'])) {
+                    unset($policy['forward'],$policy['zone']);
+                } else {
+                    $policy['zone'] ??= config('app.timezone', 'UTC');
+                }
+            }
+            $json = json_encode($policy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            abort_if(strlen(json_encode($policy, JSON_THROW_ON_ERROR)) > 50000, 422, '配置过大，请精简后再保存');
+            DB::table('sms_forwarding_config')->where('id', 1)->update(['settings' => $json, 'revision' => $revision, 'admin_id' => $actor, 'updated_at' => now()]);
+            // Call filters operate locally and do not change SMS/notification authorizations.
+            if ($type !== 'call' || str_starts_with($action, 'channel_')) {
+                $devices = DB::table('sfs_devices')->where('status', 'active');
+                if ($action === 'sources') {
+                    foreach ((clone $devices)->orderBy('id')->lockForUpdate()->pluck('id') as $device) {
+                        self::projectSources($device, [$type => $policy['sources'][$type]]);
+                    }
+                }
+                $devices->update(['revision' => DB::raw('revision + 1'), 'accepted' => 0, 'updated_at' => now()]);
+            }
+            Hub::audit('global.'.$type.'.'.$action.'.v'.$revision, null, $actor ? 'admin:'.$actor : 'system');
+
+            return ['revision' => $revision];
+        }, 3);
+    }
+}

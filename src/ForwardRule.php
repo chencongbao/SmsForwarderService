@@ -1,0 +1,171 @@
+<?php
+
+namespace Chencongbao\SmsForwarderService;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+final class ForwardRule
+{
+    public const TYPES = ['sms' => '短信', 'call' => '通话', 'notification' => '应用'];
+
+    public const FIELDS = [
+        'sms' => ['source' => '手机号 / 发件人', 'content' => '短信内容'],
+        'notification' => ['source' => '应用包名', 'uid' => '应用 UID', 'title' => '通知标题', 'content' => '通知内容'],
+        'call' => ['source' => '手机号', 'call_type' => '通话类型'],
+    ];
+
+    public const OPS = ['eq' => '等于', 'ne' => '不等于', 'has' => '包含', 'lacks' => '不包含', 'start' => '开头是', 'end' => '结尾是', 'regex' => '正则匹配'];
+
+    public const CHANNELS = ['archive' => '服务端 归档', 'local' => '本机日志'];
+
+    public const TAGS = ['{source}', '{title}', '{content}', '{time}', '{slot}', '{call_type}', '{name}'];
+
+    public static function parse(array $input): array
+    {
+        $a = Validator::make($input, [
+            'type' => ['required', Rule::in(array_keys(self::TYPES))],
+            'name' => 'nullable|string|max:64', 'enabled' => 'required|boolean',
+            'channels' => 'required|array|min:1|max:12', 'channels.*' => 'required|string|distinct|max:36',
+            'logic' => 'required|in:all,success,failure',
+            'slot' => 'required|integer|between:-1,1', 'mode' => 'required|in:all,and,or',
+            'conditions' => 'nullable|array|max:10',
+            'conditions.*.field' => 'required|string', 'conditions.*.op' => ['required', Rule::in(array_keys(self::OPS))],
+            'conditions.*.value' => 'required|string|max:200',
+            'use_template' => 'required|boolean', 'template' => 'nullable|string|max:1024',
+            'use_replace' => 'required|boolean', 'pattern' => 'nullable|string|max:200', 'replacement' => 'nullable|string|max:200',
+            'start' => 'required|date_format:H:i', 'end' => 'required|date_format:H:i',
+            'days' => 'nullable|array|max:7', 'days.*' => 'integer|between:1,7|distinct',
+        ])->validate();
+        $type = $a['type'];
+        $error = static fn ($msg) => throw ValidationException::withMessages(['rule' => $msg]);
+        if (($type === 'call' && array_values($a['channels']) !== ['local']) || (in_array('local', $a['channels'], true) && count($a['channels']) > 1)) {
+            $error('当前类别不能使用这个通道');
+        }
+        $conditions = [];
+        if ($a['mode'] !== 'all') {
+            foreach ($a['conditions'] ?? [] as $c) {
+                if (! isset(self::FIELDS[$type][$c['field']])) {
+                    $error('请选择当前类别的匹配字段');
+                }
+                if ($c['op'] === 'regex') {
+                    self::checkRegex($c['value']);
+                }
+                $conditions[] = array_intersect_key($c, array_flip(['field', 'op', 'value']));
+            }
+            if (! $conditions) {
+                $error('请添加匹配条件');
+            }
+        }
+        $template = $a['use_template'] ? (string) ($a['template'] ?? '') : '';
+        if ($a['use_template'] && ($template === '' || preg_match('/\{[^{}]+\}/', str_replace(self::TAGS, '', $template)))) {
+            $error('模板为空或含有不支持的变量');
+        }
+        $pattern = $a['use_replace'] ? (string) ($a['pattern'] ?? '') : '';
+        if ($a['use_replace']) {
+            self::checkRegex($pattern);
+        }
+
+        return [
+            'type' => $type, 'name' => trim($a['name'] ?? '') ?: self::TYPES[$type].'规则',
+            'enabled' => (bool) $a['enabled'], 'channels' => array_values($a['channels']), 'logic' => $a['logic'],
+            'slot' => $type === 'notification' ? -1 : (int) $a['slot'], 'mode' => $a['mode'],
+            'conditions' => $conditions, 'template' => $template, 'pattern' => $pattern,
+            'replacement' => $pattern !== '' ? (string) ($a['replacement'] ?? '') : '',
+            'start' => $a['start'], 'end' => $a['end'], 'days' => array_values(array_map('intval', $a['days'] ?? [])),
+        ];
+    }
+
+    private static function regex(string $pattern): string
+    {
+        return '~(*LIMIT_MATCH=50000)(*LIMIT_DEPTH=250)'.$pattern.'~iu';
+    }
+
+    private static function checkRegex(string $pattern): void
+    {
+        if (preg_match('/\\\\[1-9]|[+*?][+]|[{][0-9]{4,}[,}]/', $pattern) || $pattern === '' || str_contains($pattern, '~') || str_contains($pattern, '(?') ||
+            str_contains($pattern, '(*') || @preg_match(self::regex($pattern), '') === false) {
+            throw ValidationException::withMessages(['pattern' => '正则无效。请使用不带分隔符的普通表达式，不支持扩展分组或 ~']);
+        }
+    }
+
+    public static function matches(array $r, array $m, string $zone): bool
+    {
+        if (! $r['enabled'] || $r['type'] !== ($m['type'] ?? null) ||
+            ($r['slot'] >= 0 && $r['slot'] !== ($m['slot'] ?? -1))) {
+            return false;
+        }
+        if ($r['start'] !== $r['end'] || $r['days']) {
+            $t = (new DateTimeImmutable('@'.(int) $m['received_at']))->setTimezone(new DateTimeZone($zone));
+            $now = $t->format('H:i');
+            $overnight = $r['start'] > $r['end'];
+            $day = (int) $t->format('N');
+            if ($overnight && $now < $r['end']) {
+                $day = $day === 1 ? 7 : $day - 1;
+            }
+            $quiet = $r['start'] === $r['end'] || ($overnight ? ($now >= $r['start'] || $now < $r['end']) : ($now >= $r['start'] && $now < $r['end']));
+            if ($quiet && (! $r['days'] || in_array($day, $r['days'], true))) {
+                return false;
+            }
+        }
+        if ($r['mode'] === 'all') {
+            return true;
+        }
+        foreach ($r['conditions'] as $c) {
+            $v = (string) ($m[$c['field']] ?? '');
+            $s = $c['value'];
+            $ok = match ($c['op']) {
+                'eq' => $v === $s,'ne' => $v !== $s,'has' => str_contains($v, $s),'lacks' => ! str_contains($v, $s),
+                'start' => str_starts_with($v, $s),'end' => str_ends_with($v, $s),
+                'regex' => preg_match(self::regex($s), $v) === 1, default => false,
+            };
+            if ($r['mode'] === 'or' && $ok) {
+                return true;
+            }
+            if ($r['mode'] === 'and' && ! $ok) {
+                return false;
+            }
+        }
+
+        return $r['mode'] === 'and' && ! empty($r['conditions']);
+    }
+
+    public static function render(array $r, array $m, string $zone): string
+    {
+        $content = (string) ($m['content'] ?? '');
+        if ($r['pattern'] !== '') {
+            $content = preg_replace(self::regex($r['pattern']), $r['replacement'], $content, 100);
+            if ($content === null) {
+                throw ValidationException::withMessages(['pattern' => '正则替换超出限制']);
+            }
+        }
+        $time = (new DateTimeImmutable('@'.(int) $m['received_at']))->setTimezone(new DateTimeZone($zone));
+
+        return mb_substr(strtr($r['template'] ?: '{content}', [
+            '{name}' => $r['name'], '{source}' => $m['source'] ?? '', '{title}' => $m['title'] ?? '',
+            '{content}' => $content, '{time}' => $time->format('Y-m-d H:i:s'),
+            '{slot}' => ($m['slot'] ?? -1) < 0 ? '' : 'SIM-'.($m['slot'] + 1), '{call_type}' => $m['call_type'] ?? '',
+        ]), 0, 8192);
+    }
+
+    public static function first(array $policy, array $message): ?array
+    {
+        $type = $message['type'] ?? '';
+        if (! isset($policy['forward'][$type])) {
+            return ['channels' => ['archive']];
+        }
+        if (! is_int($message['received_at'] ?? null) || $message['received_at'] <= 0 || $message['received_at'] > 253402300799) {
+            return null;
+        }
+        foreach ($policy['forward'][$type] as $rule) {
+            if (self::matches($rule, $message, $policy['zone'])) {
+                return $rule;
+            }
+        }
+
+        return null;
+    }
+}
