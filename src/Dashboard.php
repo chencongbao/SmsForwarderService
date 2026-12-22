@@ -1,0 +1,91 @@
+<?php
+namespace Chencongbao\SmsForwarderService;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
+use Dcat\Admin\Admin;
+use Dcat\Admin\Layout\Content;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
+
+class Dashboard {
+ private function guard($page){
+ abort_unless(isset(Install::PAGES[$page]),404);
+ abort_unless(Admin::user()&&Admin::user()->can('sms-forwarder.manage'),403);
+ }
+ public function show(Content $content,string $page){
+ $this->guard($page);
+ return $this->render($content,$page);
+ }
+ private function render(Content $content,$page,$qr=null){
+ $settings=DB::table('sfs_settings')->first();
+ $url=Hub::url();
+ $devices=DB::table('sfs_devices')->orderByDesc('created_at')->paginate(30);
+ $rules=DB::table('sfs_rules')->whereIn('device_id',$devices->pluck('id'))->get()->groupBy('device_id');
+ $rows=match($page){
+ 'sms','notification'=>DB::table('sfs_messages')->where('type',$page)->latest('id')->paginate(30),
+ 'logs'=>DB::table('sfs_logs')->latest('id')->paginate(30),
+ default=>$devices,
+ };
+ $view=view('sfs::dashboard',compact('settings','url','devices','rows','rules','page','qr'))->render();
+ return $content->header(Install::PAGES[$page])->body($view);
+ }
+ public function save(Request $r,Content $content,string $page){
+ $this->guard($page);
+ abort_unless(hash_equals($r->session()->token(),(string)$r->input('_token')),419);
+ $actor='admin:'.Admin::user()->getKey();
+ if($page==='settings'){
+ $url=rtrim(trim((string)$r->input('url')),'/');
+ abort_unless(filter_var($url,FILTER_VALIDATE_URL)&&preg_match('~^https://[a-z0-9.-]+(:[0-9]{1,5})?$~iD',$url),422,'请填写 HTTPS 域名，不含路径');
+ DB::table('sfs_settings')->where('id',1)->update(['url'=>$url,'registration'=>$r->boolean('registration')]);
+ Hub::audit('settings',null,$actor);
+ }elseif($page==='devices'&&$r->input('action')==='qr'){
+ abort_unless(str_starts_with(Hub::url(),'https://'),422,'请先配置 HTTPS 域名');
+ $token=bin2hex(random_bytes(32));
+ DB::table('sfs_tokens')->insert(['digest'=>hash('sha256',$token),'expires_at'=>now()->addMinutes(5)]);
+ Hub::audit('qr.issue',null,$actor);
+ $writer=new Writer(new ImageRenderer(new RendererStyle(300),new SvgImageBackEnd()));
+ $svg=$writer->writeString(json_encode(['url'=>Hub::url(),'token'=>$token],JSON_UNESCAPED_SLASHES));
+ return response($this->render($content,$page,base64_encode($svg))->render())->header('Cache-Control','private, no-store');
+ }else{
+ self::change($page,$r->only('id','action','code','sms','notification','enabled','name'),$actor);
+ }
+ return redirect()->route('sfs.show',['page'=>$page]);
+ }
+ public static function change(string $page,array $a,string $actor):void{
+ DB::transaction(function()use($page,$a,$actor){
+ $q=DB::table('sfs_devices')->where('id',$a['id']??'');
+ $d=(clone $q)->lockForUpdate()->first();
+ abort_unless($d&&$d->status!=='revoked',404);
+ $action=$a['action']??'';
+ if($page==='devices'&&$action==='approve'){
+ abort_unless($d->status==='pending'&&hash_equals(Hub::code($d->id,Crypt::decryptString($d->secret)),strtoupper(trim($a['code']??''))),422,'配对码不正确');
+ $q->update(['status'=>'active','updated_at'=>now()]);
+ }elseif($page==='devices'&&$action==='revoke'){
+ $q->update(['secret'=>null,'status'=>'revoked','online'=>false,'enabled'=>false,'updated_at'=>now()]);
+ }elseif($page==='rules'||$page==='config'){
+ abort_unless($d->status==='active',403);
+ $update=['revision'=>$d->revision+1,'accepted'=>0,'updated_at'=>now()];
+ if($page==='rules'){
+ $list=[];
+ foreach(['sms','notification'] as $type){
+ foreach(array_unique(array_map('trim',preg_split('/\R/',(string)($a[$type]??'')))) as $source){
+ if($source==='')continue;
+ abort_if(str_contains($source,'*')||mb_strlen($source)>160||count($list)>=50,422,'每台设备最多 50 个精确来源，不支持通配符');
+ $list[]=['device_id'=>$d->id,'type'=>$type,'source'=>$source];
+ }}
+ DB::table('sfs_rules')->where('device_id',$d->id)->delete();
+ if($list)DB::table('sfs_rules')->insert($list);
+ }else{
+ $update['enabled']=!empty($a['enabled']);
+ $update['name']=Hub::validate($a,['name'=>'required|string|max:80'])['name'];
+ }
+ $q->update($update);
+ $action=$page;
+ }else abort(422);
+ Hub::audit($action,$d->id,$actor);
+ });
+ }
+}

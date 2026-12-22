@@ -1,0 +1,28 @@
+<?php
+namespace Chencongbao\SmsForwarderService;
+
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Route;
+
+class ServiceProvider extends \Illuminate\Support\ServiceProvider {
+ public function register(){
+ $this->mergeConfigFrom(__DIR__.'/../config/sms-forwarder.php','sms-forwarder');
+ }
+ public function boot(){
+ $this->loadViewsFrom(__DIR__.'/../resources/views','sfs');
+ $this->publishes([__DIR__.'/../config/sms-forwarder.php'=>config_path('sms-forwarder.php')],'sfs-config');
+ if($this->app->runningInConsole()){
+ $this->commands([Install::class,Maintain::class]);
+ $this->callAfterResolving(Schedule::class,fn(Schedule $s)=>$s->command('sms-forwarder:maintain')->everyFiveMinutes()->withoutOverlapping());
+ }
+ if($this->app->routesAreCached())return;
+ Route::prefix('api/sms-forwarder/v1')->middleware(['api','throttle:60,1'])->group(function(){
+ Route::post('register',[Api::class,'register'])->middleware('throttle:6,1,sfs-register');
+ foreach(['heartbeat','message'] as $op)Route::post($op,[Api::class,'signed'])->defaults('operation',$op);
+ });
+ Route::group(['prefix'=>config('admin.route.prefix','admin').'/sms-forwarder','domain'=>config('admin.route.domain'),'middleware'=>config('admin.route.middleware',['web','admin'])],function(){
+ Route::get('{page}',[Dashboard::class,'show'])->name('sfs.show');
+ Route::post('{page}',[Dashboard::class,'save'])->name('sfs.save');
+ });
+ }
+}

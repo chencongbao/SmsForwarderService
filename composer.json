@@ -1,0 +1,28 @@
+{
+    "name": "chencongbao/sms-forwarder-service",
+    "description": "Device pairing and consent-based forwarding for SmsForwarder",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.1",
+        "laravel/framework": "^9.19",
+        "dcat/laravel-admin": "^2.0",
+        "bacon/bacon-qr-code": "^3.0",
+        "ext-xmlwriter": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Chencongbao\\SmsForwarderService\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Chencongbao\\SmsForwarderService\\ServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "php tests/run.php"
+    }
+}

@@ -1,0 +1,79 @@
+<?php
+namespace Chencongbao\SmsForwarderService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+
+class Hub {
+ public static function audit(string $action,?string $id=null,string $actor='device'):void{
+ DB::table('sfs_logs')->insert(['action'=>$action,'device_id'=>$id,'actor'=>$actor,'created_at'=>now()]);
+ }
+ public static function url():string{
+ return rtrim(DB::table('sfs_settings')->where('id',1)->value('url')?:config('sms-forwarder.url')??'','/');
+ }
+ public static function code(string $id,string $key):string{
+ return strtoupper(substr(hash_hmac('sha256','pair:'.$id,$key),0,8));
+ }
+ public static function notify(object $event):void{
+ try{event($event);}catch(\Throwable $e){self::audit('listener.failed',$event->deviceId,'system');}
+ }
+ public static function validate(array $data,array $rules):array{
+ $v=Validator::make($data,$rules);
+ abort_if($v->fails(),422,'Invalid fields: '.implode(',',array_keys($v->errors()->toArray())));
+ return $v->validated();
+ }
+ public static function register(array $data):array{
+ $a=self::validate($data,['id'=>'required|uuid','secret'=>'required|string|regex:/^[0-9a-f]{64}$/D','name'=>'required|string|max:80','token'=>'nullable|string|size:64']);
+ return DB::transaction(function()use($a){
+ $id=$a['id'];
+ $old=DB::table('sfs_devices')->where('id',$id)->lockForUpdate()->first();
+ if($old){
+ abort_if(!$old->secret||!hash_equals(Crypt::decryptString($old->secret),$a['secret']),409);
+ return ['status'=>$old->status];
+ }
+ $token=$a['token']??null;
+ if($token){
+ abort_unless(DB::table('sfs_tokens')->where('digest',hash('sha256',$token))->where('expires_at','>',now())->delete(),403);
+ }else{abort_unless(DB::table('sfs_settings')->where('id',1)->value('registration'),403);}
+ $status=$token?'active':'pending';
+ DB::table('sfs_devices')->insert(['id'=>$id,'name'=>$a['name'],'secret'=>Crypt::encryptString($a['secret']),'status'=>$status,'created_at'=>now(),'updated_at'=>now()]);
+ self::audit('register.'.$status,$id);
+ return ['status'=>$status];
+ },3);
+ }
+ public static function signed(string $op,string $body,string $id,string $timestamp,string $nonce,string $signature):array{
+ abort_unless(in_array($op,['heartbeat','message'],true)&&Str::isUuid($id)&&Str::isUuid($nonce)&&ctype_digit($timestamp)&&abs(time()-(int)$timestamp)<=300,401);
+ [$result,$event]=DB::transaction(function()use($op,$body,$id,$timestamp,$nonce,$signature){
+ $d=DB::table('sfs_devices')->where('id',$id)->lockForUpdate()->first();
+ abort_unless($d&&$d->secret,401);
+ $canonical=implode("\n",['POST','/api/sms-forwarder/v1/'.$op,$id,$timestamp,$nonce,hash('sha256',$body)]);
+ abort_unless(hash_equals(hash_hmac('sha256',$canonical,Crypt::decryptString($d->secret)),$signature),401);
+ abort_unless(DB::table('sfs_nonces')->insertOrIgnore(['device_id'=>$id,'nonce'=>$nonce,'created_at'=>now()]),409);
+ if($d->status==='pending'&&$op==='heartbeat')return [['status'=>'pending'],null];
+ abort_unless($d->status==='active',403);
+ $data=json_decode($body,true);
+ abort_unless(is_array($data),422);
+ $rules=DB::table('sfs_rules')->where('device_id',$id)->get(['type','source']);
+ if($op==='heartbeat'){
+ $a=self::validate($data,['battery'=>'nullable|integer|min:0|max:100','network'=>'nullable|string|max:32','version'=>'nullable|string|max:64','sims'=>'sometimes|array|max:4','sims.*'=>'array:slot,carrier','sims.*.slot'=>'required|integer|between:0,3','sims.*.carrier'=>'nullable|string|max:64','accepted'=>'required|integer|min:0']);
+ $a['sims']=json_encode($a['sims']??[]);
+ $a['accepted']=(int)$a['accepted']===(int)$d->revision?$d->revision:0;
+ DB::table('sfs_devices')->where('id',$id)->update($a+['last_seen'=>now(),'online'=>true,'updated_at'=>now()]);
+ if(!$d->online)self::audit('online',$id);
+ return [['status'=>'active','revision'=>(int)$d->revision,'enabled'=>(bool)$d->enabled,'rules'=>$rules,'heartbeat_seconds'=>config('sms-forwarder.heartbeat_seconds')],$d->online?null:new Events\DeviceOnline($id)];
+ }
+ $a=self::validate($data,['message_id'=>'required|uuid','type'=>'required|in:sms,notification','source'=>'required|string|max:160','content'=>'required|string|max:8192','received_at'=>'required|integer|min:1','slot'=>'nullable|integer|between:-1,3','title'=>'nullable|string|max:256','revision'=>'required|integer']);
+ abort_unless($d->enabled&&(int)$d->accepted===(int)$d->revision&&(int)$a['revision']===(int)$d->revision&&$rules->contains(fn($r)=>$r->type===$a['type']&&$r->source===$a['source']),403);
+ $mid=$a['message_id'];
+ $key=['device_id'=>$id,'message_id'=>$mid];
+ if(DB::table('sfs_messages')->where($key)->exists())return [['duplicate'=>true],null];
+ DB::table('sfs_messages')->insert($key+['type'=>$a['type'],'payload'=>Crypt::encryptString(json_encode($a,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)),'created_at'=>now()]);
+ self::audit('received.'.$a['type'],$id);
+ $class=$a['type']==='sms'?Events\SmsReceived::class:Events\NotificationReceived::class;
+ return [['duplicate'=>false],new $class($id,$mid,$a)];
+ },3);
+ if($event)self::notify($event);
+ return $result;
+ }
+}
