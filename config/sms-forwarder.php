@@ -1,4 +1,5 @@
 <?php
+
 return [
     'url' => env('SMS_FORWARDER_URL', env('APP_URL')),
     'heartbeat_seconds' => 900,
