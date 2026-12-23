@@ -2,6 +2,9 @@
 #sf-devices{max-width:1320px;margin:auto;font-size:15px}
 div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:1320px;margin-inline:auto;padding-inline:0}
 #sf-devices .sf-head,#sf-devices nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+#sf-devices .sf-back{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px 0 6px;border-radius:6px;background:#f0f3ff;color:#4258a7;font-weight:500;white-space:nowrap}
+#sf-devices .sf-back:hover,#sf-devices .sf-back:focus-visible{background:#e3e9ff;color:#30488e;text-decoration:none}
+#sf-devices .sf-back svg{display:block;flex:none}
 #sf-devices nav{margin:16px 0;border-bottom:1px solid #dfe6ed}
 #sf-devices nav a{padding:8px 12px;color:inherit}
 #sf-devices nav [aria-current]{color:#5063ad;border-bottom:2px solid;font-weight:600}
@@ -28,7 +31,9 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 @endforelse
 </tbody></table></div>
 @else
-<div class="sf-head"><a href="{{ $url([]) }}">‹ 返回设备列表</a><strong>{{ $device->name }}</strong></div>
+<div class="sf-head"><a class="sf-back" href="{{ $url([]) }}">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+<span>返回设备列表</span></a><strong>{{ $device->name }}</strong></div>
 <nav aria-label="转发日志">
 @foreach($tabs as $key=>$label)
 <a href="{{ $url(['device'=>$device->id,'type'=>$key]) }}" @if($type===$key) aria-current="page" @endif>{{ $label }}</a>
