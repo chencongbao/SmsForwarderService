@@ -4,7 +4,9 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 #sf-devices .sf-head,#sf-devices nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 #sf-devices .sf-back{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px 0 6px;border-radius:6px;background:#f0f3ff;color:#4258a7;font-weight:500;white-space:nowrap}
 #sf-devices .sf-back:hover,#sf-devices .sf-back:focus-visible{background:#e3e9ff;color:#30488e;text-decoration:none}
-#sf-devices .sf-back svg{display:block;flex:none}
+#sf-devices .sf-detail{display:inline-flex;align-items:center;vertical-align:middle;gap:5px;color:#4258a7;font-weight:500}
+#sf-devices .sf-detail:hover,#sf-devices .sf-detail:focus-visible{color:#30488e;text-decoration:underline;text-underline-offset:3px}
+#sf-devices .sf-detail svg,#sf-devices .sf-back svg{display:block;flex:none}
 #sf-devices nav{margin:16px 0;border-bottom:1px solid #dfe6ed}
 #sf-devices nav a{padding:8px 12px;color:inherit}
 #sf-devices nav [aria-current]{color:#5063ad;border-bottom:2px solid;font-weight:600}
@@ -25,7 +27,8 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 <td>{{ $item->status==='active' ? ($item->online?'在线':'离线') : ($item->status==='pending'?'待确认':'已撤销') }}</td>
 <td>{{ $item->battery===null?'—':$item->battery.'%' }}</td><td>{{ $item->network ?: '—' }}</td>
 <td>{{ $item->version ?: '—' }}</td><td>{{ $item->last_seen ?: '等待同步' }}</td>
-<td><a href="{{ $detail }}">查看日志 ›</a></td></tr>
+<td><a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></td></tr>
 @empty
 <tr><td class="sf-empty" colspan="7">暂无设备</td></tr>
 @endforelse

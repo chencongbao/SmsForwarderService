@@ -367,6 +367,9 @@ class ForwardRulesTest extends TestCase
                     $this->assertStringNotContainsString('id="sf-dialog"', $html);
                 } else {
                     $this->assertStringContainsString('保存并等待同步', $html);
+                    preg_match_all('/name="match_field" value="([^"]+)"/', $html, $matches);
+                    $this->assertSame(['all', ...array_keys(ForwardRule::FIELDS[$type]), 'multi'], $matches[1]);
+                    $this->assertSame($type !== 'notification', str_contains($html, 'type="radio" name="slot"'));
                     $this->assertStringContainsString('<dialog id="sf-dialog"', $html);
                 }
                 $this->assertStringNotContainsString('允许的短信发件人', $html);

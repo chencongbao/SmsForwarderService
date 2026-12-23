@@ -23,7 +23,7 @@ div.content-header:has(+ #app #sf-rules) > section.breadcrumbs-top{padding-inlin
 #sf-rules .btn{min-height:35px;padding:6px 13px}
 #sf-rules .badge{font-size:13px}
 #sf-rules h4{font-size:21px}
-#sf-rules .sf-panel strong,#sf-rules .sf-tabs button{font-size:16px}
+#sf-rules .sf-panel strong,#sf-rules .sf-tabs :is(button,a){font-size:16px}
 #sf-rules #sf-empty{font-size:15px;padding:32px 0}
 #sf-rules .sf-panel{background:var(--white,#fff);border:1px solid var(--line);border-radius:10px;margin:0 0 12px;padding:14px 18px}
 #sf-rules .sf-flex{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
@@ -33,13 +33,18 @@ div.content-header:has(+ #app #sf-rules) > section.breadcrumbs-top{padding-inlin
 #sf-rules .form-control{height:auto;min-height:42px;margin-top:4px}
 #sf-rules .sf-note{color:#52637a;font-size:14px;overflow-wrap:anywhere}
 #sf-rules .sf-row{padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#sf-rules .sf-tabs a{text-decoration:none;font-size:16px}
+#sf-dialog .sf-radio{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:12px 0}
+#sf-dialog .sf-radio label{display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer}
+#sf-dialog input[type=radio]{width:16px;height:16px;accent-color:#5063ad;margin:0}
+#sf-dialog .sf-condition.sf-single{grid-template-columns:minmax(100px,1fr) minmax(120px,3fr)}
 #sf-rules input[type=checkbox]{vertical-align:middle;accent-color:#2368cf}
 #sf-rules [hidden]{display:none!important}
 #sf-rules .sf-condition{display:grid;grid-template-columns:1fr 1fr 2fr auto;gap:8px;margin-bottom:8px}
 #sf-rules pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #sf-rules .sf-tabs{display:flex;gap:20px;flex-wrap:wrap}
-#sf-rules .sf-tabs button{background:none;border:none;border-bottom:2px solid transparent;padding:8px 3px;cursor:pointer;color:inherit}
-#sf-rules .sf-tabs button[aria-pressed=true]{color:#5063ad;border-color:currentColor;font-weight:600}
+#sf-rules .sf-tabs :is(button,a){background:none;border:none;border-bottom:2px solid transparent;padding:8px 3px;cursor:pointer;color:inherit}
+#sf-rules .sf-tabs :is(button[aria-pressed=true],a[aria-current]){color:#5063ad;border-color:currentColor;font-weight:600}
 #sf-rules .sf-tabs small{display:inline-block;min-width:22px;padding:0 6px;background:#edf0f7;border-radius:12px;font-size:13px;margin-left:6px}
 #sf-picker{width:min(560px,96vw);max-height:90vh;border:0;border-radius:16px;padding:0;text-align:center;background:var(--white,#fff)}
 #sf-picker #sf-picker-title{padding:18px 8px;font-size:18px;color:#555f70}
@@ -82,7 +87,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 #sf-dialog footer label{margin:0}
 #sf-rules .sf-error{position:sticky;top:6px;z-index:10}
 @media(max-width:680px){#sf-rules .sf-condition{grid-template-columns:1fr 1fr}}
-#sf-rules .sf-tabs button[aria-pressed=true] small{background:#e4e9ff}
+#sf-rules .sf-tabs :is(button[aria-pressed=true],a[aria-current]) small{background:#e4e9ff}
 #sf-rules .sf-panel>p.sf-note{margin:0 0 12px}
 </style>
 <div id="sf-rules">
@@ -104,11 +109,11 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @endforeach
 </div>
 @else
-<div class="sf-flex">
+<nav class="sf-tabs" aria-label="规则类型">
 @foreach($schema::TYPES as $k=>$name)
-<a class="btn {{ $type===$k?'btn-primary':'btn-light' }}" href="{{ $link('rules',$k) }}">{{ $name }} · {{ count($policy['forward'][$k]??[]) }}</a>
+<a href="{{ $link('rules',$k) }}" @if($type===$k) aria-current="page" @endif>{{ $name }}<small>{{ count($policy['forward'][$k]??[]) }}</small></a>
 @endforeach
-</div>
+</nav>
 @endif
 <button type="button" class="btn btn-primary" data-act="new">＋ {{ $isChannel?'新增通道':'添加'.$schema::TYPES[$type].'规则' }}</button>
 </div>
@@ -136,7 +141,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @if($isChannel)
 <div class="sf-note">{{ $row['label'] }} · {{ $row['target'] }}</div>
 @else
-<div class="sf-note">{{ $row['slot']===-1?'不限卡槽':'SIM-'.($row['slot']+1) }} · {{ ['all'=>'全部','and'=>'全部条件','or'=>'任一条件'][$row['mode']] }} → {{ implode(' → ',array_map(fn($id)=>$choices[$id]??'不可用',$row['channels'])) }}</div>
+<div class="sf-note">@if($type!=='notification'){{ $row['slot']===-1?'不限卡槽':'SIM-'.($row['slot']+1) }} · @endif{{ ['all'=>'全部','and'=>'全部条件','or'=>'任一条件'][$row['mode']] }} → {{ implode(' → ',array_map(fn($id)=>$choices[$id]??'不可用',$row['channels'])) }}</div>
 @foreach($row['conditions'] as $c)
 <span class="badge badge-light">{{ $schema::FIELDS[$type][$c['field']] }} {{ $schema::OPS[$c['op']] }} {{ $c['value'] }}</span>
 @endforeach
@@ -185,8 +190,8 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <div class="alert alert-danger sf-form-error" hidden role="alert"></div>
 <div class="sf-grid">
 <label class="sf-field">规则别名<input name="name" class="form-control" maxlength="48" placeholder="选填"></label>
-<label class="sf-field" @if($type==='notification') hidden @endif>匹配卡槽<select name="slot" class="form-control"><option value="-1">不限卡槽</option><option value="0">SIM-1</option><option value="1">SIM-2</option></select></label>
 </div>
+<div @if($type==='call') hidden @endif>
 <div class="sf-field">发送通道</div>
 <div class="sf-flex">
 <input id="sf-search" type="search" class="form-control w-auto" placeholder="搜索通道" @if($type==='call') hidden @endif>
@@ -199,7 +204,22 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <div id="sf-selected" class="sf-flex"></div>
 </div>
 <label class="sf-field">发送方式<select name="logic" class="form-control"><option value="all">依次发送全部</option><option value="success">成功后停止</option><option value="failure">失败后停止</option></select></label>
-<label class="sf-field">匹配字段<select name="mode" class="form-control"><option value="all">全部</option><option value="and">所有条件同时满足</option><option value="or">满足任一条件</option></select></label>
+</div>
+@if($type==='notification')
+<input type="hidden" name="slot" value="-1">
+@else
+<div class="sf-radio" role="group" aria-label="匹配卡槽"><strong>匹配卡槽</strong>
+@foreach([-1=>'不限卡槽',0=>'SIM-1',1=>'SIM-2'] as $index=>$slotLabel)
+<label><input type="radio" name="slot" value="{{ $index }}" @checked($index===-1)>{{ $slotLabel }}</label>
+@endforeach
+</div>
+@endif
+<div class="sf-radio" role="group" aria-label="匹配字段"><strong>匹配字段</strong>
+@foreach(['all'=>'全部'] + $schema::FIELDS[$type] + ['multi'=>'多重匹配'] as $key=>$label)
+<label><input type="radio" name="match_field" value="{{ $key }}" @checked($key==='all')>{{ $label }}</label>
+@endforeach
+</div>
+<select name="mode" class="form-control mb-1" aria-label="多重匹配方式" hidden><option value="and">所有条件同时满足</option><option value="or">满足任一条件</option></select>
 <div id="sf-criteria" hidden><div id="sf-lines"></div><button type="button" class="btn btn-light btn-sm" data-act="addLine">＋ 添加匹配条件</button></div>
 <label class="sf-field"><input name="use_template" type="checkbox"> 启用自定义模板</label>
 <div hidden id="sf-template"><textarea name="template" rows="3" maxlength="1024" class="form-control" placeholder="{source} · {content}"></textarea>
@@ -219,13 +239,13 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <p class="sf-note">结束早于开始表示跨天，以开始日为准。不选星期表示每天。起止相同仅限制所选整天，未选星期时不限制。</p>
 <details><summary>模拟测试 · 不保存、不发送</summary>
 <div class="sf-grid mt-1">
-<input name="source" class="form-control" placeholder="模拟来源">
+<input name="source" class="form-control" placeholder="{{ $type==='notification'?'模拟应用包名':'模拟手机号' }}">
 <input name="uid" type="number" min="0" class="form-control" placeholder="模拟应用 UID" @if($type!=='notification') hidden @endif>
 <input name="title" class="form-control" placeholder="模拟通知标题" @if($type!=='notification') hidden @endif>
 <select name="call_type" class="form-control" @if($type!=='call') hidden @endif><option>来电</option><option>去电</option><option>未接</option><option>拒接</option><option>拦截</option></select>
-<select name="sample_slot" class="form-control"><option value="0">SIM-1</option><option value="1">SIM-2</option><option value="-1">未知</option></select>
+<select name="sample_slot" @if($type==='notification') hidden @endif class="form-control"><option value="0">SIM-1</option><option value="1">SIM-2</option><option value="-1">未知</option></select>
 <input name="time" type="datetime-local" class="form-control"></div>
-<textarea class="form-control" name="content" placeholder="模拟正文"></textarea>
+<textarea class="form-control" name="content" placeholder="{{ $type==='notification'?'模拟通知内容':'模拟短信内容' }}" @if($type==='call') hidden @endif></textarea>
 <button type="button" data-act="test" class="btn btn-outline-primary mt-1">测试当前规则</button>
 <pre id="sf-result" aria-live="polite"></pre></details>
 </div>
@@ -302,8 +322,19 @@ function renderChannels(){
  selected.forEach((id,i)=>{const b=document.createElement('button');b.type='button';b.className='btn btn-sm btn-light';b.textContent=(i+1)+' · '+choices[id]+' ×';b.onclick=()=>{selected.splice(i,1);renderChannels()};dest.append(b)})
 }
 function refresh(){
- find('#sf-criteria').hidden=field('mode').value==='all';
- if(!find('#sf-criteria').hidden&&!find('#sf-lines').children.length)addLine();
+ const key=field('match_field').value,multi=key==='multi',lines=find('#sf-lines');
+ find('#sf-criteria').hidden=key==='all';
+ field('mode').hidden=!multi;
+ find('[data-act=addLine]').hidden=!multi;
+ if(key!=='all'&&!lines.children.length)addLine();
+ Array.from(lines.children).forEach((row,i)=>{
+  const [kind,op,input,remove]=row.children;
+  if(!multi&&key!=='all'&&i===0)kind.value=key;
+  row.hidden=!multi&&i>0;
+  row.classList.toggle('sf-single',!multi);
+  kind.hidden=remove.hidden=!multi;
+  input.placeholder=(multi?kind.value:key)==='call_type'?'来电、去电、未接、拒接、拦截':'请输入'+(fields[multi?kind.value:key]||'匹配内容');
+ });
  find('#sf-template').hidden=!field('use_template').checked;find('#sf-replace').hidden=!field('use_replace').checked
 }
 function edit(row={}){
@@ -314,10 +345,13 @@ function edit(row={}){
   return row.provider==='webhook'?openHook(row):openNative(row);
  }
  error('');find('.sf-form-error').hidden=true;form.reset();editId=row.id||null;form.querySelectorAll('details').forEach(d=>d.open=false);
- find('#sf-caption').textContent=(editId?'编辑':(isChannel?'新增':'添加'))+(isChannel?'通道':@json($schema::TYPES[$type])+'规则');
+ find('#sf-caption').textContent=(editId?'编辑':(isChannel?'新增':'添加'))+(isChannel?'通道':@json($schema::TYPES[$type])+'转发规则');
  for(const k of ['name','provider','target','agent','slot','logic','mode','template','pattern','replacement','start','end'])if(field(k)&&row[k]!=null)field(k).value=row[k];
  field('enabled').checked=row.enabled!==false;
  if(!isChannel){
+  const conditions=row.conditions||[];
+  field('match_field').value=!conditions.length?'all':conditions.length===1?conditions[0].field:'multi';
+  field('mode').value=row.mode==='or'?'or':'and';
   find('#sf-result').textContent='';find('#sf-lines').replaceChildren();(row.conditions||[]).forEach(addLine);
   find('#sf-search').dispatchEvent(new Event('input'));selected=[...(row.channels||(base.type==='call'?['local']:[]))];renderChannels();
   field('use_template').checked=!!row.template;field('use_replace').checked=!!row.pattern;
@@ -330,7 +364,10 @@ function save(test){
  d.days=Array.from(form.querySelectorAll('[name=days]:checked'),e=>+e.value);
  if(!selected.length)return error('请选择发送通道并点击加入');
  d.channels=selected;d.use_template=field('use_template').checked;d.use_replace=field('use_replace').checked;
+ const key=d.match_field;delete d.match_field;
+ if(key!=='multi')d.mode=key==='all'?'all':'and';
  d.conditions=d.mode==='all'?[]:Array.from(find('#sf-lines').children,row=>{const [a,b,c]=row.children;return {field:a.value,op:b.value,value:c.value}});
+ if(key!=='multi'&&key!=='all')d.conditions=[{...d.conditions[0],field:key}];
  if(test)d.sample={uid:d.uid,source:d.source,content:d.content,title:d.title,call_type:d.call_type,slot:d.sample_slot,time:d.time};
  for(const key of ['uid','source','content','title','call_type','sample_slot','time'])delete d[key];
  return post(test?'test':'save',d)
@@ -353,7 +390,7 @@ root.addEventListener('click',e=>{
   case 'choose':picker.close();return edit({provider:b.dataset.provider});
   case 'edit':return edit(row);
   case 'cancel':if(!pending)dialog.close();return;
-  case 'addLine':return addLine();
+  case 'addLine':addLine();return refresh();
   case 'test':return save(true);
   case 'sources':return post(act,{sources:find('#sf-sources').value});
   case 'addChannel':{const id=find('#sf-dest').value;if(id&&!selected.includes(id)){if(id==='local'||selected.includes('local'))selected=[];selected.push(id);renderChannels()}return}
