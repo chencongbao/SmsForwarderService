@@ -39,6 +39,11 @@ class Dashboard
 
     private function render(Content $content, $page, $qr = null)
     {
+        if ($page === 'devices' && $qr === null) {
+            return $content->header(request()->has('device') ? '转发日志' : '设备管理')
+                ->body(DeviceOverview::render(request()));
+        }
+
         $settings = DB::table('sfs_settings')->first();
         $url = Hub::url();
         $devices = DB::table('sfs_devices')->select(['id', 'status', 'name', 'last_seen', 'online', 'sims', 'battery', 'network', 'version', 'enabled', 'accepted', 'revision'])->orderByDesc('created_at')->paginate(30);

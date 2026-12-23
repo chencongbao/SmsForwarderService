@@ -36,6 +36,31 @@ class ForwardRulesTest extends TestCase
         DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '测试机', 'enabled' => 1, 'status' => 'active', 'secret' => Crypt::encryptString($this->key)]);
     }
 
+    public function test_device_overview_separates_devices_and_types(): void
+    {
+        $render = fn ($params) => \Chencongbao\SmsForwarderService\DeviceOverview::render(Request::create('/devices', 'GET', $params));
+        $list = $render([]);
+        $this->assertStringContainsString('测试机', $list);
+        $this->assertStringNotContainsString('二维码', $list);
+        $this->assertStringNotContainsString('系统设置', $list);
+        $other = (string) Str::uuid();
+        DB::table('sfs_devices')->insert(['id'=>$other,'name'=>'其他设备','status'=>'active']);
+        foreach ([[$this->id,'sms','短信甲'],[$this->id,'notification','应用甲'],[$other,'sms','短信乙']] as [$id,$type,$text]) {
+            DB::table('sfs_messages')->insert(['device_id'=>$id,'message_id'=>(string) Str::uuid(),'type'=>$type,
+                'payload'=>Crypt::encryptString(json_encode(['source'=>'<test>', 'content'=>$text])), 'created_at'=>now()]);
+        }
+        $params = ['device'=>$this->id];
+        $sms = $render($params);
+        $this->assertStringContainsString('短信甲', $sms);
+        $this->assertStringContainsString('&lt;test&gt;', $sms);
+        $this->assertStringNotContainsString('短信乙', $sms);
+        $this->assertStringNotContainsString('应用甲', $sms);
+        $this->assertStringContainsString('应用甲', $render($params+['type'=>'notification']));
+        $this->assertStringContainsString('仅保存在手机', $render($params+['type'=>'call']));
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface::class);
+        $render(['device'=>(string) Str::uuid()]);
+    }
+
     public function test_dashboard_and_menu_require_a_super_admin(): void
     {
         $guard = new class
@@ -71,7 +96,7 @@ class ForwardRulesTest extends TestCase
         event('admin:booted');
         $this->assertSame([], $menu->nodes);
         $page = (new \ReflectionClass(\Dcat\Admin\Layout\Content::class))->newInstanceWithoutConstructor();
-        foreach (['rules', 'channels', 'config'] as $key) {
+        foreach (['rules', 'channels', 'config', 'devices'] as $key) {
             try {
                 (new \Chencongbao\SmsForwarderService\Dashboard)->show($page, $key);
                 $this->fail('unexpected access');

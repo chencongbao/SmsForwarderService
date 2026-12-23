@@ -14,47 +14,50 @@
     $returnUrl=$link($page,$type);
 @endphp
 <style>
-#sf-rules{--line:#dfe6ed;font-size:17px;line-height:1.65}
-#sf-rules :is(dialog,label,button,.btn,.form-control,summary,pre){font-size:16px;line-height:1.55}
-#sf-rules .btn{min-height:40px;padding:7px 14px}
-#sf-rules .badge{font-size:15px}
+div.content-header:has(+ #app #sf-rules) > section.breadcrumbs-top,
+#sf-rules{max-width:1320px;margin-inline:auto}
+div.content-header:has(+ #app #sf-rules) > section.breadcrumbs-top{padding-inline:0}
+#sf-rules{--line:#dfe6ed;font-size:15px;line-height:1.65}
+#sf-rules :is(dialog,label,button,.btn,.form-control,summary,pre){font-size:14px;line-height:1.55}
+#sf-rules .btn{min-height:35px;padding:6px 13px}
+#sf-rules .badge{font-size:13px}
 #sf-rules h4{font-size:21px}
-#sf-rules .sf-panel strong,#sf-rules .sf-tabs button{font-size:18px}
-#sf-rules #sf-empty{font-size:17px;padding:24px 0}
-#sf-rules .sf-panel{background:var(--white,#fff);border:1px solid var(--line);border-radius:10px;margin:0 0 16px;padding:18px}
+#sf-rules .sf-panel strong,#sf-rules .sf-tabs button{font-size:16px}
+#sf-rules #sf-empty{font-size:15px;padding:32px 0}
+#sf-rules .sf-panel{background:var(--white,#fff);border:1px solid var(--line);border-radius:10px;margin:0 0 12px;padding:14px 18px}
 #sf-rules .sf-flex{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 #sf-rules .sf-spread{justify-content:space-between}
 #sf-rules .sf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}
 #sf-rules .sf-field{display:block;margin:10px 0;font-weight:500}
 #sf-rules .form-control{height:auto;min-height:42px;margin-top:4px}
-#sf-rules .sf-note{color:#45576d;font-size:16px;overflow-wrap:anywhere}
+#sf-rules .sf-note{color:#52637a;font-size:14px;overflow-wrap:anywhere}
 #sf-rules .sf-row{padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 #sf-rules input[type=checkbox]{vertical-align:middle;accent-color:#2368cf}
 #sf-rules [hidden]{display:none!important}
 #sf-rules .sf-condition{display:grid;grid-template-columns:1fr 1fr 2fr auto;gap:8px;margin-bottom:8px}
 #sf-rules pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #sf-rules .sf-tabs{display:flex;gap:20px;flex-wrap:wrap}
-#sf-rules .sf-tabs button{background:none;border:none;border-bottom:3px solid transparent;padding:10px 6px;color:inherit}
-#sf-rules .sf-tabs button[aria-pressed=true]{color:#1768bc;border-color:currentColor;font-weight:600}
-#sf-rules .sf-tabs small{font-size:16px;margin-left:8px}
+#sf-rules .sf-tabs button{background:none;border:none;border-bottom:2px solid transparent;padding:8px 3px;cursor:pointer;color:inherit}
+#sf-rules .sf-tabs button[aria-pressed=true]{color:#5063ad;border-color:currentColor;font-weight:600}
+#sf-rules .sf-tabs small{display:inline-block;min-width:22px;padding:0 6px;background:#edf0f7;border-radius:12px;font-size:13px;margin-left:6px}
 #sf-picker{width:min(880px,94vw);max-height:86vh;border:0;border-radius:14px;padding:22px;color:inherit;background:var(--white,#fff)}
 #sf-picker .sf-types{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px;margin-top:10px}
-#sf-picker .sf-types button{border:1px solid var(--line);background:transparent;color:inherit;padding:14px 12px;border-radius:9px;text-align:left;font-weight:500}
-#sf-picker .sf-types button::after{content:'›';float:right;color:#526780;font-size:21px;line-height:1.1}
-#sf-picker .sf-types button:is(:hover,:focus-visible){color:#1768bc;border-color:currentColor;background:#f1f8ff}
+#sf-picker .sf-types button{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);background:transparent;color:inherit;padding:14px 12px;border-radius:9px;text-align:left;font-weight:500}
+#sf-picker .sf-types button::after{content:'';flex:none;width:8px;height:8px;margin-right:4px;border:solid #346cc7;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#sf-picker .sf-types button:is(:hover,:focus-visible){color:#5063ad;border-color:currentColor;background:#f1f8ff}
 #sf-dialog{width:min(880px,94vw);max-height:90vh;padding:0;border:0;border-radius:14px;color:inherit;background:var(--white,#fff);box-shadow:0 20px 64px #14263a40}
 #sf-picker::backdrop,#sf-dialog::backdrop{background:rgba(17,30,48,.46)}
 body:has(#sf-rules dialog[open]){overflow:hidden}
 #sf-dialog .sf-editor{display:flex;flex-direction:column;max-height:90vh;margin:0}
 #sf-dialog header,#sf-dialog footer{padding:15px 22px;flex:none}
 #sf-dialog header{border-bottom:1px solid var(--line)}
-#sf-rules dialog h4{margin:0;font-size:22px;font-weight:600}
-#sf-rules dialog [aria-label="关闭"]{width:40px;height:40px;font-size:26px;line-height:1;padding:0;border-radius:50%}
-#sf-rules dialog .sf-section{margin:20px 0 6px;font-weight:600;font-size:18px;display:flex;align-items:center;gap:9px}
+#sf-rules dialog h4{margin:0;font-size:19px;font-weight:600}
+#sf-rules dialog [aria-label="关闭"]{display:inline-grid;place-items:center;width:40px;height:40px;flex:none;padding:0!important;border-radius:50%}
+#sf-rules dialog .sf-section{margin:20px 0 6px;font-weight:600;font-size:16px;display:flex;align-items:center;gap:9px}
 #sf-rules dialog .sf-section:before{content:"";width:4px;height:18px;background:#3978ca;border-radius:3px}
 #sf-dialog .sf-section:first-of-type{margin-top:0}
-#sf-rules #sf-dialog .sf-field{margin:6px 0;font-size:17px;min-width:0}
-#sf-rules #sf-dialog .form-control{font-size:17px;min-height:46px;padding:9px 12px;border-radius:8px;margin-top:7px;max-width:100%;min-width:0}
+#sf-rules #sf-dialog .sf-field{margin:6px 0;font-size:15px;min-width:0}
+#sf-rules #sf-dialog .form-control{font-size:15px;min-height:40px;padding:7px 12px;border-radius:8px;margin-top:7px;max-width:100%;min-width:0}
 #sf-dialog .sf-field>.sf-flex{margin-top:7px;min-height:46px;padding:0 10px;background:rgba(70,123,198,.07);border-radius:8px;justify-content:space-between}
 #sf-dialog .sf-note:not(:empty){margin:8px 0;line-height:1.6;font-weight:400}
 #sf-dialog input[type=checkbox]{width:18px;height:18px;margin-right:5px}
@@ -74,20 +77,20 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
  #sf-dialog footer .btn{padding:7px 10px}
  #sf-picker .sf-types{grid-template-columns:repeat(2,minmax(0,1fr))}
  #sf-picker .sf-types button{padding:10px;overflow-wrap:anywhere}
- #sf-picker .sf-types button::after{display:none}
 }
 #sf-dialog .sf-body{padding:18px 22px;overflow:auto;overscroll-behavior:contain}
 #sf-dialog footer{border-top:1px solid var(--line)}
 #sf-dialog footer label{margin:0}
 #sf-rules .sf-error{position:sticky;top:6px;z-index:10}
 @media(max-width:680px){#sf-rules .sf-condition{grid-template-columns:1fr 1fr}}
+#sf-rules .sf-tabs button[aria-pressed=true] small{background:#e4e9ff}
+#sf-rules .sf-panel>p.sf-note{margin:0 0 12px}
 </style>
 <div id="sf-rules">
 <div class="alert alert-danger sf-error" hidden role="alert"></div>
 <section class="sf-panel">
 <div class="sf-flex sf-spread">
-<div><strong>全局配置 · v{{ $policy['global_revision'] }}</strong>
-<div class="sf-note">所有已绑定和新加入的手机共用此配置，设备开关和权限独立。</div></div>
+<strong>全局配置</strong>
 <div class="sf-flex">
 <a href="{{ $link('rules',$type) }}" class="btn btn-sm {{ !$isChannel?'btn-primary':'btn-light' }}">转发规则</a>
 <a href="{{ $link('channels',$type) }}" class="btn btn-sm {{ $isChannel?'btn-primary':'btn-light' }}">发送通道</a>
@@ -117,15 +120,15 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <textarea rows="3" class="form-control" id="sf-sources" aria-label="允许来源">{{ implode("\n",$sources) }}</textarea>
 <button class="btn btn-sm btn-outline-primary mt-1" data-act="sources">保存来源</button></details>
 @endif
+@unless($isChannel)
 <p class="sf-note">
-@if($isChannel)
-发送通道全局共用，密钥加密保存。修改通道后，请在手机核对并重新授权。内置通道为本机日志和 服务端 归档。
-@elseif($type==='call')
+@if($type==='call')
 只筛选本机通话记录，不上传通话信息。测试请使用虚构号码。
 @else
 本类配置规则后替代旧卡槽和关键词筛选，按顺序使用首条命中规则。通道按选择顺序执行。短信与 URL Scheme 通道仅在手机日志中点按确认，不可与其他通道混用。后台投递会在 服务端 保存原文，模板和替换作用于发送内容。
 @endif
 </p>
+@endunless
 @forelse($rows as $i=>$row)
 <div class="sf-row sf-flex sf-spread" @if($isChannel) data-state="{{ $row['enabled']?'enabled':'disabled' }}" @if(!$row['enabled']) hidden @endif @endif>
 <div style="flex:1;min-width:190px">
@@ -163,9 +166,10 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @endif
 </section>
 @if($isChannel)
+@include('sfs::webhook')
 <dialog id="sf-picker" aria-labelledby="sf-picker-title">
 <div class="sf-flex sf-spread"><h4 id="sf-picker-title">选择通道类型</h4>
-<button type="button" class="btn btn-light" data-act="dismiss" aria-label="关闭">×</button></div>
+<button type="button" class="btn btn-light" data-act="dismiss" aria-label="关闭"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="pointer-events:none"><path d="M4 4L14 14M14 4L4 14"/></svg></button></div>
 @foreach(['手机与网络'=>['sms','scheme','webhook','socket'],'消息与推送'=>['email','telegram','bark','gotify','serverchan','pushplus'],'企业协作'=>['ding','ding_app','wework','wework_app','feishu','feishu_app']] as $group=>$keys)
 <h5 class="sf-section">{{ $group }}</h5>
 <div class="sf-types">
@@ -179,7 +183,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <dialog id="sf-dialog" aria-labelledby="sf-caption">
 <form id="sf-editor" class="sf-editor" autocomplete="off">
 <header class="sf-flex sf-spread"><h4 id="sf-caption"></h4>
-<button type="button" class="btn btn-light" data-act="cancel" aria-label="关闭">×</button></header>
+<button type="button" class="btn btn-light" data-act="cancel" aria-label="关闭"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="pointer-events:none"><path d="M4 4L14 14M14 4L4 14"/></svg></button></header>
 <div class="sf-body">
 <div class="alert alert-danger sf-form-error" hidden role="alert"></div>
 @if($isChannel)<h5 class="sf-section">基础信息</h5>@endif
@@ -310,14 +314,17 @@ function showStatus(status){
  empty.textContent=visible==='enabled'?'暂无已启用的通道':'暂无已禁用的通道';
 }
 if(isChannel)showStatus(new URL(location.href).searchParams.get('status'));
-function error(msg){const el=find(dialog.open?'.sf-form-error':'.sf-error');el.hidden=!msg;el.textContent=msg;if(msg)el.scrollIntoView({block:'center'})}
+@include('sfs::webhook-script')
+function error(msg){
+ if(hook?.open){hook.querySelector('[role=status]').textContent=msg;return}
+ const el=find(dialog.open?'.sf-form-error':'.sf-error');el.hidden=!msg;el.textContent=msg;if(msg)el.scrollIntoView({block:'center'})}
 async function post(action,data){
  if(pending)return;
  pending=true;error('');
  try{
   const res=await fetch(@json(admin_url('sms-forwarder/'.$page)),{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:JSON.stringify({...base,...data,action,_token:@json(csrf_token())})});
   const reply=await res.json().catch(()=>({}));
-  if(action==='channel_check' && res.ok && reply.checked){find('#sf-checked').textContent='字段格式正确，未发送消息';return}
+  if(action==='channel_check' && res.ok && reply.checked){(hook?.open?hook.querySelector('[role=status]'):find('#sf-checked')).textContent='字段格式正确，未发送消息';return}
   if(!res.ok||(!reply.revision&&action!=='test')||(action==='test'&&reply.matched===undefined))throw Error(reply.message||'保存失败，请刷新页面后重试');
   if(action==='test')find('#sf-result').textContent=reply.matched?'已匹配\n'+reply.output:'未匹配，请检查条件、启用状态和免打扰时段';
   else {
@@ -356,6 +363,7 @@ function refresh(){
  find('#sf-template').hidden=!field('use_template').checked;find('#sf-replace').hidden=!field('use_replace').checked
 }
 function edit(row={}){
+ if(isChannel&&row.provider==='webhook')return openHook(row);
  error('');find('.sf-form-error').hidden=true;form.reset();editId=row.id||null;form.querySelectorAll('details').forEach(d=>d.open=false);
  find('#sf-caption').textContent=(editId?'编辑':(isChannel?'新增':'添加'))+(isChannel?'通道':@json($schema::TYPES[$type])+'规则');
  for(const k of ['name','provider','target','agent','slot','logic','mode','template','pattern','replacement','start','end'])if(field(k)&&row[k]!=null)field(k).value=row[k];
@@ -410,6 +418,10 @@ root.addEventListener('click',e=>{
   case 'choose':{
    const provider=b.dataset.provider;
    picker.close();
+   if(provider==='webhook'&&dialog.open){
+    const current={id:editId,name:field('name').value,enabled:field('enabled').checked};
+    dialog.close();return openHook(current)
+   }
    if(!dialog.open)return edit({provider});
    if(field('provider').value!==provider){
     for(const k of ['key','secret','target','agent'])field(k).value='';

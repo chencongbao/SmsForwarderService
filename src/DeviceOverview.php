@@ -1,0 +1,40 @@
+<?php
+
+namespace Chencongbao\SmsForwarderService;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+final class DeviceOverview
+{
+    public static function render(Request $request): string
+    {
+        $tabs = ['sms' => '短信', 'call' => '通话', 'notification' => '应用'];
+        $type = $request->query('type', 'sms');
+        $id = $request->query('device');
+        $device = null;
+        $devices = DB::table('sfs_devices')->select('id', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version');
+        if ($id === null) {
+            $rows = $devices->orderByDesc('last_seen')->orderByDesc('id')->simplePaginate(30);
+        } else {
+            abort_unless(is_string($id) && Str::isUuid($id) && is_string($type) && isset($tabs[$type]), 404);
+            $device = $devices->where('id', $id)->first();
+            abort_unless($device, 404);
+            $rows = $type === 'call' ? null : DB::table('sfs_messages')
+                ->where('device_id', $id)->where('type', $type)->latest('id')
+                ->simplePaginate(30, ['created_at', 'payload']);
+            foreach ($rows ?? [] as $row) {
+                try {
+                    $row->data = json_decode(Crypt::decryptString($row->payload), true, 32, JSON_THROW_ON_ERROR);
+                } catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException $e) {
+                    $row->data = ['content' => '记录无法读取', 'delivery' => 'unknown'];
+                }
+                unset($row->payload);
+            }
+        }
+        $url = fn (array $params) => admin_url('sms-forwarder/devices?'.http_build_query(['iframe_tab_child' => 1] + $params));
+        return view('sfs::devices', compact('device', 'rows', 'tabs', 'type', 'url'))->render();
+    }
+}

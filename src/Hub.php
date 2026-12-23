@@ -113,7 +113,7 @@ class Hub
             self::audit('received.'.$a['type'], $id);
             $class = $a['type'] === 'sms' ? Events\SmsReceived::class : Events\NotificationReceived::class;
 
-            return [['duplicate' => false], new $class($id, $mid, $a), isset($matched['id']) ? [$policy, $matched, $data] : null];
+            return [['duplicate' => false], new $class($id, $mid, $a), isset($matched['id']) ? [$policy, $matched, $data] : null, $a];
         }, 3);
         [$result,$event] = $outcome;
         if ($event) {
@@ -128,6 +128,16 @@ class Hub
                 $sent = false;
             }
             $result['delivery'] = $sent ? 'sent' : 'failed';
+            // Preserve the original validated fields. Never retry delivery for a log write failure.
+            $record = $outcome[3];
+            $record['delivery'] = $sent && $outcome[2][1]['channels'] === ['archive']
+                ? 'archived' : $result['delivery'];
+            try {
+                DB::table('sfs_messages')->where('device_id', $id)->where('message_id', $record['message_id'])
+                    ->update(['payload' => Crypt::encryptString(json_encode($record, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))]);
+            } catch (\Throwable $e) {
+                error_log('SmsForwarderService: could not persist delivery status');
+            }
         }
 
         return $result;
