@@ -65,7 +65,8 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 #sf-rules dialog .sf-section:before{content:"";width:4px;height:18px;background:#3978ca;border-radius:3px}
 #sf-dialog header{position:relative;flex:none;text-align:center;background:#269edf;color:white;padding:8px;font-size:21px;line-height:1.4}
 #sf-dialog header small{display:block;font-size:14px}
-#sf-dialog header button{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;background:none;color:white;border:0}
+#sf-dialog header button{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:transparent;color:white;border:0;cursor:pointer}
+#sf-dialog header button:is(:hover,:focus-visible){background:rgba(255,255,255,.2)}
 #sf-dialog .sf-body{padding:10px;min-height:0;overflow:auto;overscroll-behavior:contain}
 #sf-dialog .sf-body>div:not(.alert),#sf-dialog .sf-body>label{display:block;padding:13px;background:#fff;border-radius:10px;margin:0 0 6px}
 #sf-dialog .sf-body>.sf-radio,#sf-dialog .sf-body>label.sf-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -193,7 +194,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @else
 <dialog id="sf-dialog" aria-labelledby="sf-caption">
 <form id="sf-editor" class="sf-editor" autocomplete="off">
-<header><button type="button" data-act="cancel" aria-label="返回"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+<header><button type="button" data-act="cancel" aria-label="关闭" title="关闭"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
 <span id="sf-caption">{{ $schema::TYPES[$type] }}转发规则</span><small id="sf-subtitle">添加转发规则</small></header>
 <div class="sf-body">
 <div class="alert alert-danger sf-form-error" hidden role="alert"></div>
