@@ -127,22 +127,6 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @endif
 <button type="button" class="btn btn-primary" data-act="new">＋ {{ $isChannel?'新增通道':'添加'.$schema::TYPES[$type].'规则' }}</button>
 </div>
-@if(!$isChannel && $type==='notification')
-<details class="mb-1" @if(!$sources) open @endif>
-<summary>允许的应用包名（{{ count($sources) }}）</summary>
-<p class="sf-note">保存后对所有手机生效。每行一个精确来源，留空保存则停止接收。手机确认后生效。「全部」只匹配已授权的来源。</p>
-<textarea rows="3" class="form-control" id="sf-sources" aria-label="允许来源">{{ implode("\n",$sources) }}</textarea>
-<button class="btn btn-sm btn-outline-primary mt-1" data-act="sources">保存来源</button></details>
-@endif
-@unless($isChannel)
-<p class="sf-note">
-@if($type==='call')
-只筛选本机通话记录，不上传通话信息。测试请使用虚构号码。
-@else
-本类配置规则后替代旧卡槽和关键词筛选，按顺序使用首条命中规则。通道按选择顺序执行。手机执行通道仅在手机日志中点按确认，不可与其他通道混用。后台投递会在 服务端 保存原文，模板和替换作用于发送内容。
-@endif
-</p>
-@endunless
 @forelse($rows as $i=>$row)
 <div class="sf-row sf-flex sf-spread" @if($isChannel) data-state="{{ $row['enabled']?'enabled':'disabled' }}" @if(!$row['enabled']) hidden @endif @endif>
 <div style="flex:1;min-width:190px">
@@ -424,7 +408,6 @@ root.addEventListener('click',e=>{
    panel.scrollIntoView({block:'nearest'});field('source').focus();return
   }
   case 'test':return save(true);
-  case 'sources':return post(act,{sources:find('#sf-sources').value});
   case 'addChannel':{const id=find('#sf-dest').value;if(id&&!selected.includes(id)){if(id==='local'||selected.includes('local'))selected=[];selected.push(id);renderChannels()}return}
   case 'reset':if(confirm('移除本类所有规则并恢复原有策略？'))post(act,{});return;
   case 'delete':if(!confirm('确定删除此项？'))return;

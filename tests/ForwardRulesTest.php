@@ -375,7 +375,8 @@ class ForwardRulesTest extends TestCase
                     $this->assertStringContainsString('<dialog id="sf-dialog"', $html);
                 }
                 $this->assertStringNotContainsString('允许的短信发件人', $html);
-                $this->assertSame($page === 'rules' && $type === 'notification', str_contains($html, 'id="sf-sources"'));
+                $this->assertStringNotContainsString('sf-sources', $html);
+                $this->assertStringNotContainsString('允许的应用包名', $html);
                 $this->assertStringNotContainsString('切换设备', $html);
                 $this->assertStringNotContainsString('执行策略', $html);
                 $this->assertStringNotContainsString('sms-forwarder/managed', $html);
