@@ -43,7 +43,7 @@ final class RuleManager
         $a = Validator::make($data, [
             'device_id' => 'prohibited', 'revision' => 'required|integer|min:1',
             'type' => ['required', Rule::in(array_keys(ForwardRule::TYPES))],
-            'action' => 'required|in:save,delete,toggle,up,down,reset,sources,copy,channel_save,channel_toggle,channel_delete',
+            'action' => 'required|in:general,save,delete,toggle,up,down,reset,sources,copy,channel_save,channel_toggle,channel_delete',
             'id' => 'nullable|uuid', 'sources' => 'nullable|string|max:8200',
         ])->validate();
         $action = $a['action'];
@@ -58,7 +58,22 @@ final class RuleManager
             $rules = $policy['forward'][$type] ?? [];
             $id = $a['id'] ?? null;
             $index = array_search($id, array_column($rules, 'id'), true);
-            if ($action === 'sources') {
+            if ($action === 'general') {
+                $general = GeneralSettings::parse($data);
+                if (array_key_exists('enhanced', $data)) {
+                    abort_unless(is_array($data['enhanced']), 422);
+                    $enhanced = EnhancedSettings::parse($data['enhanced']);
+                    $current = $policy['enhanced']['revision'] ?? 0;
+                    abort_unless($current === $enhanced['revision'] - 1, 409);
+                    if ($general === ($policy['general'] ?? null)) {
+                        $saved = EnhancedSettings::save($data['enhanced'], $actor);
+                        return ['revision'=>$revision-1, 'enhanced_revision'=>$saved['revision']];
+                    }
+                    $policy['enhanced'] = $enhanced;
+                }
+                $policy['general'] = $general;
+                $policy['zone'] ??= config('app.timezone', 'UTC');
+            } elseif ($action === 'sources') {
                 abort_if($type === 'call', 422);
                 $sources = array_unique(array_filter(array_map('trim', preg_split('/\R/', $a['sources'] ?? '')), 'strlen'));
                 $policy['sources'][$type] = array_values($sources);
@@ -90,6 +105,15 @@ final class RuleManager
                         $channels[$pos]['enabled'] = ! $channels[$pos]['enabled'];
                     } else {
                         $channel = ForwardChannel::parse($data, $id ? $channels[$pos] : null);
+                        if (($channel['execution'] ?? '') === 'phone' && $id) {
+                            foreach ($policy['forward'] ?? [] as $group) {
+                                foreach ($group as $rule) {
+                                    if (count($rule['channels'])>1 && in_array($id,$rule['channels'],true)) {
+                                        throw ValidationException::withMessages(['channels'=>'请先把手机确认通道单独设置为一条规则']);
+                                    }
+                                }
+                            }
+                        }
                         $channels[$id ? $pos : count($channels)] = ['id' => $id ?: (string) Str::uuid()] + $channel;
                     }
                     abort_if(count($channels) > 30, 422, '全局最多 30 个通道');
@@ -133,7 +157,8 @@ final class RuleManager
                     }
                 }
                 if (empty($policy['forward'])) {
-                    unset($policy['forward'],$policy['zone']);
+                    unset($policy['forward']);
+                    if (!isset($policy['general'])) unset($policy['zone']);
                 } else {
                     $policy['zone'] ??= config('app.timezone', 'UTC');
                 }
@@ -142,7 +167,7 @@ final class RuleManager
             abort_if(strlen(json_encode($policy, JSON_THROW_ON_ERROR)) > 50000, 422, '配置过大，请精简后再保存');
             DB::table('sms_forwarding_config')->where('id', 1)->update(['settings' => $json, 'revision' => $revision, 'admin_id' => $actor, 'updated_at' => now()]);
             // Call filters operate locally and do not change SMS/notification authorizations.
-            if ($type !== 'call' || str_starts_with($action, 'channel_')) {
+            if ($action === 'general' || $type !== 'call' || str_starts_with($action, 'channel_')) {
                 $devices = DB::table('sfs_devices')->where('status', 'active');
                 if ($action === 'sources') {
                     foreach ((clone $devices)->orderBy('id')->lockForUpdate()->pluck('id') as $device) {
@@ -153,7 +178,7 @@ final class RuleManager
             }
             Hub::audit('global.'.$type.'.'.$action.'.v'.$revision, null, $actor ? 'admin:'.$actor : 'system');
 
-            return ['revision' => $revision];
+            return ['revision' => $revision] + (isset($enhanced) ? ['enhanced_revision'=>$enhanced['revision']] : []);
         }, 3);
     }
 }

@@ -1,30 +1,30 @@
 <style>
-#sf-hook{width:min(520px,96vw);padding:0;border:0;border-radius:12px;color:#303942;background:#edf2f5}
-#sf-hook::backdrop{background:#15263c70}
-#sf-hook form{margin:0;display:flex;flex-direction:column;max-height:92vh;max-height:92dvh}
-#sf-hook header{position:relative;text-align:center;font-size:21px;line-height:1.4;color:white;background:#269edf;padding:8px}
-#sf-hook header small{display:block;font-size:14px}
-#sf-hook button{border:none;background:none;color:inherit;cursor:pointer}
-#sf-hook header button{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;padding:0;color:#fff}
-#sf-hook .hook-body{padding:10px;overflow:auto;overscroll-behavior:contain}
-#sf-hook .hook-card{display:block;background:white;border-radius:10px;padding:14px 12px;margin:0 0 6px}
-#sf-hook .hook-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#sf-hook .hook-line label{display:inline-flex;align-items:center;margin:0;gap:3px;font-size:15px;font-weight:400}
-#sf-hook b{color:#646b71;font-size:16px;font-weight:600}
-#sf-hook .hook-card small{color:#69737b;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
-#sf-hook .hook-card :is(input:not([type=radio],[type=checkbox]),textarea){display:block;width:100%;min-width:0;color:#263544;background:white;font-size:15px;border:none;border-bottom:1px solid #b4bec6;padding:8px 4px;border-radius:0}
-#sf-hook .hook-line input[name=name]{flex:1;min-width:80px}
-#sf-hook input[type=radio]{accent-color:#219de4;width:17px;height:17px;margin:0}
-#sf-hook input[role=switch]{appearance:none;width:44px;height:24px;border-radius:14px;background:#e1e5e8;padding:2px;margin:0;cursor:pointer}
-#sf-hook input[role=switch]:before{content:'';display:block;background:#9ba6af;width:20px;height:20px;border-radius:50%}
-#sf-hook input[role=switch]:checked{background:#d6effc}
-#sf-hook input[role=switch]:checked:before{transform:translateX(20px);background:#269edf}
-#sf-hook .hook-card button{color:#198cca;font-size:20px}
-#sf-hook footer{display:flex;gap:10px;padding:6px 14px 14px}
-#sf-hook footer button{flex:1;border-radius:5px;background:#788994;color:white;padding:8px;font-size:16px}
-#sf-hook footer button:nth-child(2){background:#258dcc}
-#sf-hook footer button:last-child{background:#0b9689}
-#sf-hook [role=status]:not(:empty){padding:8px 14px;color:#923526;background:#fff4ed}
+:is(#sf-hook,#sf-native){width:min(520px,96vw);padding:0;border:0;border-radius:12px;color:#303942;background:#edf2f5}
+:is(#sf-hook,#sf-native)::backdrop{background:#15263c70}
+:is(#sf-hook,#sf-native) form{margin:0;display:flex;flex-direction:column;max-height:92vh;max-height:92dvh}
+:is(#sf-hook,#sf-native) header{position:relative;text-align:center;font-size:21px;line-height:1.4;color:white;background:#269edf;padding:8px}
+:is(#sf-hook,#sf-native) header small{display:block;font-size:14px}
+:is(#sf-hook,#sf-native) button{border:none;background:none;color:inherit;cursor:pointer}
+:is(#sf-hook,#sf-native) header button{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;padding:0;color:#fff}
+:is(#sf-hook,#sf-native) .hook-body{padding:10px;overflow:auto;overscroll-behavior:contain}
+:is(#sf-hook,#sf-native) .hook-card{display:block;background:white;border-radius:10px;padding:14px 12px;margin:0 0 6px}
+:is(#sf-hook,#sf-native) .hook-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+:is(#sf-hook,#sf-native) .hook-line label{display:inline-flex;align-items:center;margin:0;gap:3px;font-size:15px;font-weight:400}
+:is(#sf-hook,#sf-native) b{color:#646b71;font-size:16px;font-weight:600}
+:is(#sf-hook,#sf-native) .hook-card small{color:#69737b;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+:is(#sf-hook,#sf-native) .hook-card :is(input:not([type=radio],[type=checkbox]),textarea){display:block;width:100%;min-width:0;color:#263544;background:white;font-size:15px;border:none;border-bottom:1px solid #b4bec6;padding:8px 4px;border-radius:0}
+:is(#sf-hook,#sf-native) .hook-line input[name=name]{flex:1;min-width:80px}
+:is(#sf-hook,#sf-native) input[type=radio]{accent-color:#219de4;width:17px;height:17px;margin:0}
+:is(#sf-hook,#sf-native) input[role=switch]{appearance:none;width:44px;height:24px;border-radius:14px;background:#e1e5e8;padding:2px;margin:0;cursor:pointer}
+:is(#sf-hook,#sf-native) input[role=switch]:before{content:'';display:block;background:#9ba6af;width:20px;height:20px;border-radius:50%}
+:is(#sf-hook,#sf-native) input[role=switch]:checked{background:#d6effc}
+:is(#sf-hook,#sf-native) input[role=switch]:checked:before{transform:translateX(20px);background:#269edf}
+:is(#sf-hook,#sf-native) .hook-card button{color:#198cca;font-size:20px}
+:is(#sf-hook,#sf-native) footer{display:flex;gap:10px;padding:6px 14px 14px}
+:is(#sf-hook,#sf-native) footer button{flex:1;border-radius:5px;background:#788994;color:white;padding:8px;font-size:16px}
+:is(#sf-hook,#sf-native) footer button:nth-child(2){background:#258dcc}
+:is(#sf-hook,#sf-native) footer button:last-child{background:#0b9689}
+:is(#sf-hook,#sf-native) [role=status]:not(:empty){padding:8px 14px;color:#923526;background:#fff4ed}
 </style>
 <dialog id="sf-hook" aria-labelledby="hook-title">
 <form autocomplete="off">

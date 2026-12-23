@@ -96,7 +96,7 @@ class ForwardRulesTest extends TestCase
         event('admin:booted');
         $this->assertSame([], $menu->nodes);
         $page = (new \ReflectionClass(\Dcat\Admin\Layout\Content::class))->newInstanceWithoutConstructor();
-        foreach (['rules', 'channels', 'config', 'devices'] as $key) {
+        foreach (['rules', 'channels', 'config', 'devices', 'general', 'enhanced'] as $key) {
             try {
                 (new \Chencongbao\SmsForwarderService\Dashboard)->show($page, $key);
                 $this->fail('unexpected access');
@@ -107,6 +107,8 @@ class ForwardRulesTest extends TestCase
         $guard->admin = true;
         event('admin:booted');
         $this->assertContains('sms-forwarder/channels', array_column($menu->nodes, 'uri'));
+        $this->assertContains('sms-forwarder/general', array_column($menu->nodes, 'uri'));
+        $this->assertNotContains('sms-forwarder/enhanced', array_column($menu->nodes, 'uri'));
         $this->assertNotContains('sms-forwarder/managed', array_column($menu->nodes, 'uri'));
     }
 
@@ -148,6 +150,85 @@ class ForwardRulesTest extends TestCase
             'days' => [1], 'start' => '22:00', 'end' => '06:00'];
     }
 
+    public function test_enhanced_sync_is_independent_and_filtered(): void
+    {
+        $input = ['revision'=>0,'bluetooth'=>true,'gps'=>true,'sms_command'=>true,'proximity'=>true,
+            'preload'=>true,'user_apps'=>true,'system_apps'=>false,'dismiss'=>true,'packages'=>'org.example.app'];
+        $class = \Chencongbao\SmsForwarderService\EnhancedSettings::class;
+        $this->assertSame(1, $class::save($input, 1)['revision']);
+        $this->assertSame(1, RuleManager::read()['global_revision']);
+        $this->assertArrayNotHasKey('enhanced', $this->api('heartbeat',['accepted'=>0])->getData(true)['policy']);
+        $cfg = $this->api('heartbeat',['accepted'=>0,'enhanced_support'=>['preload','proximity']])->getData(true);
+        $this->assertSame(['proximity'=>true,'preload'=>true,'user_apps'=>true,'system_apps'=>false,'revision'=>1], $cfg['policy']['enhanced']);
+        $full = $this->api('heartbeat',['accepted'=>0,'enhanced_support'=>$class::FEATURES])->getData(true);
+        $this->assertSame(['org.example.app'], $full['policy']['enhanced']['packages']);
+        foreach ($class::FEATURES as $feature) {
+            $this->assertTrue($full['policy']['enhanced'][$feature]);
+        }
+        $this->assertSame($cfg['revision'], $full['revision']);
+        $class::save(['revision'=>1,'dismiss'=>false, 'gps'=>false] + $input,1);
+        $limited = $this->api('heartbeat',['accepted'=>0,'enhanced_support'=>['dismiss','gps']])->getData(true);
+        $this->assertSame(['gps'=>false,'dismiss'=>false,'packages'=>[],'revision'=>2], $limited['policy']['enhanced']);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $class::save(['revision'=>2,'packages'=>'*'] + $input,1);
+    }
+
+    public function test_combined_settings_save(): void
+    {
+        $input = ['action'=>'general','revision'=>1,'type'=>'sms','timeout'=>30,
+            'enhanced'=>['revision'=>0,'bluetooth'=>true,'gps'=>false,'sms_command'=>false,'proximity'=>false,
+                'preload'=>false,'user_apps'=>true,'system_apps'=>false,'dismiss'=>true,'packages'=>'invalid']]
+            + \Chencongbao\SmsForwarderService\GeneralSettings::DEFAULTS;
+        $before = RuleManager::read();
+        try {
+            RuleManager::save($input, 1);
+            $this->fail('Invalid package accepted');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertSame($before, RuleManager::read());
+        }
+        $input['enhanced']['packages'] = 'org.example.app';
+        $this->assertSame(['revision'=>2,'enhanced_revision'=>1], RuleManager::save($input, 1));
+        $this->assertSame(30, RuleManager::read()['general']['timeout']);
+        $this->assertTrue(RuleManager::read()['enhanced']['bluetooth']);
+        $input['revision'] = 2;
+        $input['enhanced']['revision'] = 1;
+        $input['enhanced']['gps'] = true;
+        $this->assertSame(['revision'=>2,'enhanced_revision'=>2], RuleManager::save($input, 1));
+        $this->assertTrue(RuleManager::read()['enhanced']['gps']);
+    }
+
+    public function test_general_settings_sync_and_capability_gate(): void
+    {
+        $input = ['action'=>'general','revision'=>1,'type'=>'sms','sms'=>true,'timeout'=>60,'retries'=>2,
+            'duplicate_seconds'=>120,'call'=>true,'call_types'=>[3]] + \Chencongbao\SmsForwarderService\GeneralSettings::DEFAULTS;
+        RuleManager::save($input, 1);
+        $this->assertSame(2, RuleManager::read()['global_revision']);
+        $legacy = $this->api('heartbeat',['accepted'=>0,'managed_version'=>3])->getData(true);
+        $this->assertFalse($legacy['enabled']);
+        $this->assertTrue($legacy['upgrade_required']);
+        $cfg = $this->api('heartbeat',['accepted'=>0,'managed_version'=>4])->getData(true);
+        $this->assertTrue($cfg['enabled']);
+        $this->assertSame(2, $cfg['policy']['retries']);
+        $this->assertSame(60, $cfg['policy']['general']['timeout']);
+        $this->assertSame([3], $cfg['policy']['general']['call_types']);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        RuleManager::save(['revision'=>2,'timeout'=>61]+$input,1);
+    }
+
+    public function test_global_quiet_hours_switch_and_template_precedence(): void
+    {
+        $r=ForwardRule::parse(['days'=>[],'start'=>'00:00','end'=>'00:00']+$this->sample());
+        $p=['zone'=>'UTC','forward'=>['sms'=>[$r]],'general'=>['sms'=>true,'start'=>'22:00','end'=>'06:00','use_template'=>true,'template'=>'G {content}']];
+        $m=['type'=>'sms','slot'=>0,'source'=>'SHOP','content'=>'Ready 123','received_at'=>strtotime('2026-12-22 01:00 UTC')];
+        $this->assertNull(ForwardRule::first($p,$m));
+        $m['received_at']+=5*3600;
+        $this->assertSame($r['template'],ForwardRule::first($p,$m)['template']);
+        $p['forward']['sms'][0]['template']='';
+        $this->assertSame('G {content}',ForwardRule::first($p,$m)['template']);
+        $p['general']['sms']=false;
+        $this->assertNull(ForwardRule::first($p,$m));
+    }
+
     public function test_midnight_local_rules_and_template(): void
     {
         $r = ForwardRule::parse($this->sample());
@@ -175,6 +256,41 @@ class ForwardRulesTest extends TestCase
             'HTTP_X_DEVICE' => $this->id, 'HTTP_X_TIME' => $ts, 'HTTP_X_NONCE' => $nonce, 'HTTP_X_SIGNATURE' => $mac], $body);
 
         return (new Api)->signed($r, $op);
+    }
+
+    public function test_phone_channels_are_never_sent_by_server(): void
+    {
+        $sample = $this->sample();
+        $revision = 1;
+        $items = \Chencongbao\SmsForwarderService\ChannelForms::definitions();
+        $this->assertCount(16,$items);
+        foreach ($items as $key=>$schema) {
+            $defaults = [];
+            foreach ($schema['fields'] as $field) {
+                $name = $field['key'];
+                if ($name === 'heading' || in_array($name,\Chencongbao\SmsForwarderService\PhoneChannel::PRIVATE_FIELDS,true)) continue;
+                $defaults[$name] = match($field['kind'] ?? 'et') {
+                    'rg','sp'=>$field['initial'] ?? 0, 'sb'=>false, default=>'1',
+                };
+            }
+            $result=RuleManager::save(['action'=>'channel_save','revision'=>$revision,'execution'=>'phone',
+                'provider'=>$key,'defaults'=>$defaults]+$sample,1);
+            $this->assertSame(++$revision,$result['revision']);
+        }
+        $old=$this->api('heartbeat',['accepted'=>0,'managed_version'=>4])->getData(true);
+        $this->assertTrue($old['upgrade_required']);
+        $this->assertFalse($old['enabled']);
+        $config=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
+        $this->assertTrue($config['enabled']);
+        $policy=$config['policy'];
+        $this->assertCount(16,$policy['channels']);
+        foreach ($policy['channels'] as $channel) {
+            $this->assertSame('phone',$channel['execution']);
+            $this->assertArrayNotHasKey('credentials',$channel);
+            $this->assertTrue(ForwardChannel::local($policy,['channels'=>[$channel['id']]]));
+        }
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        ForwardChannel::parse(['execution'=>'phone','provider'=>'email','defaults'=>['pwd'=>'not-a-real-password']]+$sample,null);
     }
 
     public function test_save_sync_deliver_once(): void
@@ -243,8 +359,16 @@ class ForwardRulesTest extends TestCase
                     $this->assertSame(count(ForwardChannel::PROVIDERS), substr_count($html, 'data-act="choose"'));
                     $this->assertStringNotContainsString('<select name="provider"', $html);
                 }
-                $this->assertStringContainsString('保存并等待同步', $html);
-                $this->assertStringContainsString('<dialog id="sf-dialog"', $html);
+                if ($page === 'channels') {
+                    $this->assertSame(16, substr_count($html, 'data:image/webp;base64,'));
+                    $this->assertStringContainsString('请选择发送通道类型', $html);
+                    $this->assertStringContainsString('<dialog id="sf-native"', $html);
+                    $this->assertStringContainsString('<dialog id="sf-hook"', $html);
+                    $this->assertStringNotContainsString('id="sf-dialog"', $html);
+                } else {
+                    $this->assertStringContainsString('保存并等待同步', $html);
+                    $this->assertStringContainsString('<dialog id="sf-dialog"', $html);
+                }
                 $this->assertStringNotContainsString('允许的短信发件人', $html);
                 $this->assertSame($page === 'rules' && $type === 'notification', str_contains($html, 'id="sf-sources"'));
                 $this->assertStringNotContainsString('切换设备', $html);

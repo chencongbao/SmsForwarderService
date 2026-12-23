@@ -36,17 +36,27 @@ final class Forwarding
         $data = ['status' => 'active', 'enabled' => (bool) $device->enabled, 'revision' => (int) $device->revision, 'rules' => $rules];
         $data['device_name'] = $device->name;
         $data['heartbeat_seconds'] = 60 * $policy['heartbeat_minutes'];
-        $data['policy'] = array_intersect_key($policy, array_flip(['slot', 'sms_contains', 'notification_contains', 'retries', 'channel', 'forward', 'zone', 'global_revision']));
+        $data['policy'] = array_intersect_key($policy, array_flip(['slot', 'sms_contains', 'notification_contains', 'retries', 'channel', 'forward', 'zone', 'global_revision', 'general']));
         $data['policy']['channels'] = ForwardChannel::summaries($policy);
 
+        if (isset($policy['general'])) {
+            $data['policy']['retries'] = $policy['general']['retries'];
+        }
+        $enhanced = EnhancedSettings::forClient($policy['enhanced'] ?? [], $client['enhanced_support'] ?? []);
+        if ($enhanced && $data['enabled']) $data['policy']['enhanced'] = $enhanced;
         $needsOptions = false;
+        $needsPhone = false;
         foreach ($data['policy']['channels'] as &$channel) {
+            if (($channel['execution'] ?? '') === 'phone') {
+                $needsPhone = true;
+                continue;
+            }
             $needsOptions = $needsOptions || ! empty($channel['options'])
                 || ($channel['provider'] === 'sms' && (str_contains($channel['target'], ',') || str_contains($channel['target'], '{sender}')));
             $channel['options'] = (object) array_intersect_key($channel['options'] ?? [], array_flip(['sim', 'offline', 'encode']));
         }
         unset($channel);
-        if (($needsOptions && ($client['managed_version'] ?? 0) < 3) || (isset($policy['forward']['sms']) || isset($policy['forward']['notification'])) && ($client['managed_version'] ?? 0) < 2) {
+        if (($needsPhone && ($client['managed_version'] ?? 0) < 5) || (isset($policy['general']) && ($client['managed_version'] ?? 0) < 4) || ($needsOptions && ($client['managed_version'] ?? 0) < 3) || (isset($policy['forward']['sms']) || isset($policy['forward']['notification'])) && ($client['managed_version'] ?? 0) < 2) {
             $data['enabled'] = false;
             $data['rules'] = [];
             $data['upgrade_required'] = true;

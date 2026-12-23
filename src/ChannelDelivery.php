@@ -21,7 +21,7 @@ class ChannelDelivery
             }
             $channel = $channels[$id] ?? null;
             $ok = $id === 'archive';
-            if ($channel && $channel['enabled']) {
+            if ($channel && $channel['enabled'] && ($channel['execution'] ?? '') !== 'phone') {
                 try {
                     $this->send($channel, $rule['name'], $body);
                     $ok = true;

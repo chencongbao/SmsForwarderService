@@ -10,7 +10,7 @@ class Install extends Command
 
     protected $description = '安装短信转发服务的独立表和配置';
 
-    public const PAGES = ['devices' => '设备管理', 'sims' => 'SIM 卡管理', 'sms' => '短信记录', 'notification' => '通知记录', 'rules' => '转发规则', 'config' => '设备配置', 'logs' => '通信日志', 'settings' => '系统设置', 'channels' => '发送通道'];
+    public const PAGES = ['devices' => '设备管理', 'sims' => 'SIM 卡管理', 'sms' => '短信记录', 'notification' => '通知记录', 'rules' => '转发规则', 'config' => '设备配置', 'logs' => '通信日志', 'settings' => '系统设置', 'channels' => '发送通道', 'general'=>'通用设置','enhanced'=>'增强功能'];
 
     public function handle(): int
     {
@@ -29,10 +29,11 @@ class Install extends Command
 
     public static function helperNodes(int $parentId, int $rootId = 5100): array
     {
-        $nodes = [['id' => $rootId, 'parent_id' => $parentId, 'title' => '短信转发管理', 'icon' => 'fa fa-comments-o', 'uri' => '']];
-        foreach (self::PAGES as $key => $title) {
+        $nodes = [['id' => $rootId, 'parent_id' => $parentId, 'title' => '转发器管理', 'icon' => 'fa fa-comments-o', 'uri' => '']];
+        foreach (['devices'=>1,'rules'=>5,'channels'=>9,'general'=>10] as $key=>$offset) {
+            $title = self::PAGES[$key];
             $nodes[] = [
-                'id' => $rootId + count($nodes),
+                'id' => $rootId + $offset,
                 'parent_id' => $rootId,
                 'title' => $title,
                 'icon' => '',

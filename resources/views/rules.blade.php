@@ -7,6 +7,7 @@
         $optionFields[$key]=\Chencongbao\SmsForwarderService\ChannelOptions::fields($key);
     }
     $isChannel=$page==='channels';
+    $channelForms=$isChannel ? \Chencongbao\SmsForwarderService\ChannelForms::definitions() : [];
     $rows=$isChannel?$channels:($policy['forward'][$type]??[]);
     $choices=$type==='call'?['local'=>'本机日志']:$schema::CHANNELS;
     if ($type!=='call') foreach ($channels as $c) $choices[$c['id']]=$c['name'].($c['enabled']?'':'（已停用）');
@@ -40,10 +41,14 @@ div.content-header:has(+ #app #sf-rules) > section.breadcrumbs-top{padding-inlin
 #sf-rules .sf-tabs button{background:none;border:none;border-bottom:2px solid transparent;padding:8px 3px;cursor:pointer;color:inherit}
 #sf-rules .sf-tabs button[aria-pressed=true]{color:#5063ad;border-color:currentColor;font-weight:600}
 #sf-rules .sf-tabs small{display:inline-block;min-width:22px;padding:0 6px;background:#edf0f7;border-radius:12px;font-size:13px;margin-left:6px}
-#sf-picker{width:min(880px,94vw);max-height:86vh;border:0;border-radius:14px;padding:22px;color:inherit;background:var(--white,#fff)}
-#sf-picker .sf-types{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px;margin-top:10px}
-#sf-picker .sf-types button{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);background:transparent;color:inherit;padding:14px 12px;border-radius:9px;text-align:left;font-weight:500}
-#sf-picker .sf-types button::after{content:'';flex:none;width:8px;height:8px;margin-right:4px;border:solid #346cc7;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#sf-picker{width:min(560px,96vw);max-height:90vh;border:0;border-radius:16px;padding:0;text-align:center;background:var(--white,#fff)}
+#sf-picker #sf-picker-title{padding:18px 8px;font-size:18px;color:#555f70}
+#sf-picker .sf-types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line)}
+#sf-picker .sf-types button,#sf-picker [data-act=dismiss]{border:0;background:var(--white,#fff);cursor:pointer;color:#55657c}
+#sf-picker .sf-types button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px 3px;min-height:110px;overflow-wrap:anywhere;font-size:14px;line-height:1.35}
+#sf-picker img{width:46px;height:46px;object-fit:contain}
+#sf-picker [data-act=dismiss]{width:100%;padding:13px;font-size:17px}
+@media(max-width:480px){#sf-picker .sf-types button{font-size:12px;min-height:96px;gap:7px}#sf-picker img{width:38px;height:38px}}
 #sf-picker .sf-types button:is(:hover,:focus-visible){color:#5063ad;border-color:currentColor;background:#f1f8ff}
 #sf-dialog{width:min(880px,94vw);max-height:90vh;padding:0;border:0;border-radius:14px;color:inherit;background:var(--white,#fff);box-shadow:0 20px 64px #14263a40}
 #sf-picker::backdrop,#sf-dialog::backdrop{background:rgba(17,30,48,.46)}
@@ -58,12 +63,8 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 #sf-dialog .sf-section:first-of-type{margin-top:0}
 #sf-rules #sf-dialog .sf-field{margin:6px 0;font-size:15px;min-width:0}
 #sf-rules #sf-dialog .form-control{font-size:15px;min-height:40px;padding:7px 12px;border-radius:8px;margin-top:7px;max-width:100%;min-width:0}
-#sf-dialog .sf-field>.sf-flex{margin-top:7px;min-height:46px;padding:0 10px;background:rgba(70,123,198,.07);border-radius:8px;justify-content:space-between}
 #sf-dialog .sf-note:not(:empty){margin:8px 0;line-height:1.6;font-weight:400}
 #sf-dialog input[type=checkbox]{width:18px;height:18px;margin-right:5px}
-#sf-dialog #sf-channel-options{margin-bottom:16px;align-items:center}
-#sf-dialog #sf-channel-options .sf-field:has(input[type=checkbox]){grid-column:1/-1}
-#sf-dialog #sf-channel-tip:not(:empty){background:rgba(70,123,198,.07);border-radius:8px;padding:10px 14px}
 #sf-dialog .sf-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px}
 #sf-dialog .sf-grid>.sf-field:only-child,#sf-dialog .sf-grid>.sf-field:first-child:not(:has(~.sf-field:not([hidden]))){grid-column:1/-1}
 #sf-dialog .sf-section + .sf-grid{margin-top:6px}
@@ -72,11 +73,9 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 #sf-dialog .sf-body{min-height:0}
 @media(max-width:640px){
  #sf-dialog .sf-grid,#sf-dialog .sf-condition{grid-template-columns:minmax(0,1fr)}
- #sf-rules #sf-dialog :is(header,footer,.sf-body),#sf-rules #sf-picker{padding:12px 14px}
+ #sf-rules #sf-dialog :is(header,footer,.sf-body){padding:12px 14px}
  #sf-dialog footer>.sf-flex{width:100%;justify-content:flex-end}
  #sf-dialog footer .btn{padding:7px 10px}
- #sf-picker .sf-types{grid-template-columns:repeat(2,minmax(0,1fr))}
- #sf-picker .sf-types button{padding:10px;overflow-wrap:anywhere}
 }
 #sf-dialog .sf-body{padding:18px 22px;overflow:auto;overscroll-behavior:contain}
 #sf-dialog footer{border-top:1px solid var(--line)}
@@ -125,7 +124,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @if($type==='call')
 只筛选本机通话记录，不上传通话信息。测试请使用虚构号码。
 @else
-本类配置规则后替代旧卡槽和关键词筛选，按顺序使用首条命中规则。通道按选择顺序执行。短信与 URL Scheme 通道仅在手机日志中点按确认，不可与其他通道混用。后台投递会在 服务端 保存原文，模板和替换作用于发送内容。
+本类配置规则后替代旧卡槽和关键词筛选，按顺序使用首条命中规则。通道按选择顺序执行。手机执行通道仅在手机日志中点按确认，不可与其他通道混用。后台投递会在 服务端 保存原文，模板和替换作用于发送内容。
 @endif
 </p>
 @endunless
@@ -167,49 +166,27 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 </section>
 @if($isChannel)
 @include('sfs::webhook')
+@include('sfs::channel-form')
 <dialog id="sf-picker" aria-labelledby="sf-picker-title">
-<div class="sf-flex sf-spread"><h4 id="sf-picker-title">选择通道类型</h4>
-<button type="button" class="btn btn-light" data-act="dismiss" aria-label="关闭"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="pointer-events:none"><path d="M4 4L14 14M14 4L4 14"/></svg></button></div>
-@foreach(['手机与网络'=>['sms','scheme','webhook','socket'],'消息与推送'=>['email','telegram','bark','gotify','serverchan','pushplus'],'企业协作'=>['ding','ding_app','wework','wework_app','feishu','feishu_app']] as $group=>$keys)
-<h5 class="sf-section">{{ $group }}</h5>
+<h4 id="sf-picker-title">请选择发送通道类型</h4>
 <div class="sf-types">
-@foreach($keys as $key)
-<button type="button" data-act="choose" data-provider="{{ $key }}">{{ $key==='scheme'?'URL Scheme':($key==='sms'?'短信':$provider::PROVIDERS[$key][0]) }}</button>
+@foreach($channelForms as $key=>$definition)
+<button type="button" data-act="choose" data-provider="{{ $key }}"><img alt="" src="{{ \Chencongbao\SmsForwarderService\ChannelForms::icon($key) }}"><span>{{ $definition['name'] }}</span></button>
 @endforeach
 </div>
-@endforeach
+<button type="button" data-act="dismiss">关闭</button>
 </dialog>
-@endif
+@else
 <dialog id="sf-dialog" aria-labelledby="sf-caption">
 <form id="sf-editor" class="sf-editor" autocomplete="off">
 <header class="sf-flex sf-spread"><h4 id="sf-caption"></h4>
 <button type="button" class="btn btn-light" data-act="cancel" aria-label="关闭"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="pointer-events:none"><path d="M4 4L14 14M14 4L4 14"/></svg></button></header>
 <div class="sf-body">
 <div class="alert alert-danger sf-form-error" hidden role="alert"></div>
-@if($isChannel)<h5 class="sf-section">基础信息</h5>@endif
 <div class="sf-grid">
-<label class="sf-field">{{ $isChannel?'通道名称':'规则别名' }}<input name="name" class="form-control" maxlength="48" @required($isChannel) placeholder="{{ $isChannel?'例如：运营通知':'选填' }}"></label>
-@if($isChannel)
-<input type="hidden" name="provider">
-<div class="sf-field">通道类型<div class="sf-flex"><strong id="sf-provider"></strong>
-<button type="button" data-act="reselect" class="btn btn-sm btn-link">重新选择</button></div></div>
-@else
+<label class="sf-field">规则别名<input name="name" class="form-control" maxlength="48" placeholder="选填"></label>
 <label class="sf-field" @if($type==='notification') hidden @endif>匹配卡槽<select name="slot" class="form-control"><option value="-1">不限卡槽</option><option value="0">SIM-1</option><option value="1">SIM-2</option></select></label>
-@endif
 </div>
-@if($isChannel)
-<div class="sf-grid">
-@foreach(['target','key','secret','agent'] as $field)
-<label class="sf-field"><span></span><input class="form-control" type="{{ in_array($field,['key','secret'])?'password':($field==='agent'?'number':'text') }}" name="{{ $field }}" autocomplete="new-password"></label>
-@endforeach
-</div>
-<button type="button" data-act="sender" class="btn btn-sm btn-light" hidden>插入发件人</button>
-<div class="sf-note" id="sf-channel-tip"></div>
-<h5 class="sf-section">发送设置</h5>
-<div id="sf-channel-options" class="sf-grid"></div>
-<button type="button" data-act="check" class="btn btn-outline-primary">检查配置</button> <span id="sf-checked" role="status"></span>
-<div class="sf-note" id="sf-key-hint">编辑时密钥留空沿用旧值。更换接收方或类型须重新填写。请勿在地址中填写访问密钥。</div>
-@else
 <div class="sf-field">发送通道</div>
 <div class="sf-flex">
 <input id="sf-search" type="search" class="form-control w-auto" placeholder="搜索通道" @if($type==='call') hidden @endif>
@@ -251,7 +228,6 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <textarea class="form-control" name="content" placeholder="模拟正文"></textarea>
 <button type="button" data-act="test" class="btn btn-outline-primary mt-1">测试当前规则</button>
 <pre id="sf-result" aria-live="polite"></pre></details>
-@endif
 </div>
 <footer class="sf-flex sf-spread">
 <label><input type="checkbox" name="enabled" checked> 启用{{ $isChannel?'通道':$schema::TYPES[$type].'规则' }}</label>
@@ -259,44 +235,15 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 </footer>
 </form>
 </dialog>
+@endif
 <script>
 (function(){
 const root=document.querySelector('#sf-rules'), find=s=>root.querySelector(s), form=find('#sf-editor'), field=k=>form.elements.namedItem(k);
 const dialog=find('#sf-dialog');
-dialog.oncancel=e=>{if(pending)e.preventDefault()};
-dialog.onclose=()=>{if(!dialog.open){form.reset();find('.sf-form-error').hidden=true}};
+if(dialog)dialog.oncancel=e=>{if(pending)e.preventDefault()};
+if(dialog)dialog.onclose=()=>{if(!dialog.open){form.reset();find('.sf-form-error').hidden=true}};
 const optionFields=@json($optionFields);
-function configure(provider,values={}){
- find('[data-act=sender]').hidden=provider!=='sms';
- find('#sf-channel-tip').textContent=({
-  sms:'{sender} 代表原短信发件号码。请在手机确认发送。多个号码时先选择一个接收方。',
-  scheme:'用 {content} 插入正文。手机确认后打开应用链接。',
-  socket:'只支持加密的 TCP 连接。使用公网域名和端口。',
-  email:'通过 服务端 邮件服务发送，服务器与账号沿用站点设置。',
-  webhook:'仅支持 HTTPS，访问令牌请单独填写。',
-  telegram:'群组使用聊天 ID。发送到指定话题时填写话题 ID。'
- })[provider]||'';
- const area=find('#sf-channel-options');area.replaceChildren();
- for(const [key,[caption,initial,kind,hint]] of Object.entries(optionFields[provider])){
-  const label=document.createElement('label');label.className='sf-field';
-  const value=values[key]??initial;
-  const input=typeof kind==='object'?options(kind,String(value)):document.createElement('input');
-  input.dataset.option=key;
-  if(kind==='checkbox'){
-   input.type='checkbox';input.checked=value===true;label.append(input,' '+caption);
-  }else{
-   if(typeof kind==='string'){
-    input.className='form-control';input.maxLength=320;
-    input.type=kind==='https'?'url':'text';
-    if(['number','ttl','priority'].includes(kind))input.inputMode='numeric';
-   }
-   input.value=String(value);label.append(caption,input);
-  }
-  if(hint){const note=document.createElement('div');note.className='sf-note';note.textContent=hint;label.append(note)}
-  area.append(label)
- }
-}
-const rows=@json($rows),isChannel=@json($isChannel),providers=@json($provider::PROVIDERS),choices=@json($choices);
+const rows=@json($rows),isChannel=@json($isChannel),choices=@json($choices);
 const fields=@json($schema::FIELDS[$type]),ops=@json($schema::OPS);
 const base={revision:@json($policy['global_revision']),type:@json($type)};
 let editId=null, selected=[],pending=false;
@@ -315,16 +262,20 @@ function showStatus(status){
 }
 if(isChannel)showStatus(new URL(location.href).searchParams.get('status'));
 @include('sfs::webhook-script')
+const channelForms=@json($channelForms);
+@include('sfs::channel-form-script')
+@include('sfs::phone-channel-script')
 function error(msg){
+ if(nativeDialog?.open){nativeDialog.querySelector('[role=status]').textContent=msg;return}
  if(hook?.open){hook.querySelector('[role=status]').textContent=msg;return}
- const el=find(dialog.open?'.sf-form-error':'.sf-error');el.hidden=!msg;el.textContent=msg;if(msg)el.scrollIntoView({block:'center'})}
+ const el=find(dialog?.open?'.sf-form-error':'.sf-error');el.hidden=!msg;el.textContent=msg;if(msg)el.scrollIntoView({block:'center'})}
 async function post(action,data){
  if(pending)return;
  pending=true;error('');
  try{
   const res=await fetch(@json(admin_url('sms-forwarder/'.$page)),{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:JSON.stringify({...base,...data,action,_token:@json(csrf_token())})});
   const reply=await res.json().catch(()=>({}));
-  if(action==='channel_check' && res.ok && reply.checked){(hook?.open?hook.querySelector('[role=status]'):find('#sf-checked')).textContent='字段格式正确，未发送消息';return}
+  if(action==='channel_check' && res.ok && reply.checked){(nativeDialog?.open?nativeDialog.querySelector('[role=status]'):hook?.open?hook.querySelector('[role=status]'):find('.sf-error')).textContent='字段格式正确，未发送消息';return}
   if(!res.ok||(!reply.revision&&action!=='test')||(action==='test'&&reply.matched===undefined))throw Error(reply.message||'保存失败，请刷新页面后重试');
   if(action==='test')find('#sf-result').textContent=reply.matched?'已匹配\n'+reply.output:'未匹配，请检查条件、启用状态和免打扰时段';
   else {
@@ -351,24 +302,21 @@ function renderChannels(){
  selected.forEach((id,i)=>{const b=document.createElement('button');b.type='button';b.className='btn btn-sm btn-light';b.textContent=(i+1)+' · '+choices[id]+' ×';b.onclick=()=>{selected.splice(i,1);renderChannels()};dest.append(b)})
 }
 function refresh(){
- if(isChannel){
-  const labels=providers[field('provider').value];
-  find('#sf-key-hint').hidden=!labels[2];
-  find('#sf-provider').textContent=labels[0];
-  ['target','key','secret','agent'].forEach((k,i)=>{const input=field(k),label=labels[i+1];input.parentNode.hidden=!label;input.disabled=!label;input.previousElementSibling.textContent=label||'';input.required=k==='target'||(k==='agent'&&!!label)});
-  return
- }
  find('#sf-criteria').hidden=field('mode').value==='all';
  if(!find('#sf-criteria').hidden&&!find('#sf-lines').children.length)addLine();
  find('#sf-template').hidden=!field('use_template').checked;find('#sf-replace').hidden=!field('use_replace').checked
 }
 function edit(row={}){
- if(isChannel&&row.provider==='webhook')return openHook(row);
+ if(isChannel){
+  if(!row.id||row.execution==='phone')return openPhone(row);
+  if(confirm('切换为手机执行？保存后服务端不再代发，需在手机重新填写凭据。点取消可继续编辑原通道。'))return openPhone(row);
+  nativeDialog.querySelector('[value=check]').textContent='检查配置';
+  return row.provider==='webhook'?openHook(row):openNative(row);
+ }
  error('');find('.sf-form-error').hidden=true;form.reset();editId=row.id||null;form.querySelectorAll('details').forEach(d=>d.open=false);
  find('#sf-caption').textContent=(editId?'编辑':(isChannel?'新增':'添加'))+(isChannel?'通道':@json($schema::TYPES[$type])+'规则');
  for(const k of ['name','provider','target','agent','slot','logic','mode','template','pattern','replacement','start','end'])if(field(k)&&row[k]!=null)field(k).value=row[k];
  field('enabled').checked=row.enabled!==false;
- if(isChannel){configure(row.provider,row.options);find('#sf-checked').textContent=''}
  if(!isChannel){
   find('#sf-result').textContent='';find('#sf-lines').replaceChildren();(row.conditions||[]).forEach(addLine);
   find('#sf-search').dispatchEvent(new Event('input'));selected=[...(row.channels||(base.type==='call'?['local']:[]))];renderChannels();
@@ -379,11 +327,6 @@ function edit(row={}){
 }
 function save(test){
  const d=Object.fromEntries(new FormData(form));d.id=editId;d.enabled=field('enabled').checked;
- if(isChannel){
-  d.options={};
-  for(const el of form.querySelectorAll('[data-option]'))d.options[el.dataset.option]=el.type==='checkbox'?el.checked:el.value;
-  return post(test?'channel_check':'channel_save',d)
- }
  d.days=Array.from(form.querySelectorAll('[name=days]:checked'),e=>+e.value);
  if(!selected.length)return error('请选择发送通道并点击加入');
  d.channels=selected;d.use_template=field('use_template').checked;d.use_replace=field('use_replace').checked;
@@ -397,42 +340,20 @@ if(!isChannel)find('#sf-search').oninput=e=>{
  for(const o of dest.options)o.hidden=!o.text.toLowerCase().includes(term);
  dest.selectedIndex=Array.from(dest.options).findIndex(o=>!o.hidden);
 };
-if(isChannel)form.oninput=()=>find('#sf-checked').textContent='';
-form.onsubmit=e=>{e.preventDefault();save(false)};
-form.onchange=refresh;
+if(form)form.onsubmit=e=>{e.preventDefault();save(false)};
+if(form)form.onchange=refresh;
 root.addEventListener('click',e=>{
  const b=e.target.closest('button[data-act],button[data-tag]');if(!b)return;
  if(b.dataset.tag){const f=field('template');f.setRangeText(b.dataset.tag,f.selectionStart,f.selectionEnd,'end');f.focus();return}
  const act=b.dataset.act,row=rows[b.parentNode.dataset.index];
  switch(act){
-  case 'sender':{
-   const input=field('target');
-   const numbers=input.value.split(',').map(v=>v.trim()).filter(Boolean);
-   if(!numbers.includes('{sender}'))numbers.push('{sender}');
-   input.value=numbers.join(',');input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();return
-  }
   case 'status':return showStatus(b.dataset.status);
   case 'new':if(!isChannel)return edit();picker.showModal();picker.scrollTop=0;return;
   case 'dismiss':return picker.close();
-  case 'reselect':if(!pending)picker.showModal();return;
-  case 'choose':{
-   const provider=b.dataset.provider;
-   picker.close();
-   if(provider==='webhook'&&dialog.open){
-    const current={id:editId,name:field('name').value,enabled:field('enabled').checked};
-    dialog.close();return openHook(current)
-   }
-   if(!dialog.open)return edit({provider});
-   if(field('provider').value!==provider){
-    for(const k of ['key','secret','target','agent'])field(k).value='';
-    field('provider').value=provider;configure(provider);find('#sf-checked').textContent='';error('');refresh();
-   }
-   field('target').focus();return
-  }
+  case 'choose':picker.close();return edit({provider:b.dataset.provider});
   case 'edit':return edit(row);
   case 'cancel':if(!pending)dialog.close();return;
   case 'addLine':return addLine();
-  case 'check':
   case 'test':return save(true);
   case 'sources':return post(act,{sources:find('#sf-sources').value});
   case 'addChannel':{const id=find('#sf-dest').value;if(id&&!selected.includes(id)){if(id==='local'||selected.includes('local'))selected=[];selected.push(id);renderChannels()}return}

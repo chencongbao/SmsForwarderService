@@ -36,7 +36,7 @@ check(! Schema::hasTable('users') && ! Schema::hasTable('sms_payment_results'), 
 check(Schema::hasColumn('sfs_devices', 'owner_id'), 'generic device owner column');
 check(DB::table('sms_forwarding_config')->count() === 1, 'install is idempotent');
 $nodes = Install::helperNodes(1);
-check(count($nodes) === 10 && $nodes[0]['parent_id'] === 1 && count(array_filter($nodes, fn ($n) => $n['parent_id'] === $nodes[0]['id'])) === 9, 'developer tools menu tree');
+check(count($nodes) === 5 && $nodes[0]['parent_id'] === 1 && count(array_filter($nodes, fn ($n) => $n['parent_id'] === $nodes[0]['id'])) === 4, 'developer tools menu tree');
 $events = [];
 foreach ([Events\DeviceOnline::class, Events\DeviceOffline::class, Events\SmsReceived::class, Events\NotificationReceived::class] as $event) {
     Event::listen($event, function ($e) use (&$events) {
@@ -114,6 +114,15 @@ $reg['id'] = (string) Str::uuid();
 check(callApi('register', $reg)->status() === 403, 'single use token');
 $app['router']->getRoutes()->refreshNameLookups();
 foreach (Install::PAGES as $page => $name) {
+    if ($page === 'enhanced') {
+        check(str_contains(view('sfs::enhanced', ['policy'=>[]])->render(), '发现蓝牙设备服务'), 'view enhanced');
+        continue;
+    }
+    if ($page === 'general') {
+        $html = view('sfs::general', ['policy'=>['global_revision'=>1]])->render();
+        check(str_contains($html, '转发短信广播') && str_contains($html, '发现蓝牙设备服务') && substr_count($html, '<h3>增强功能</h3>') === 1 && substr_count($html, '<form ') === 1 && substr_count($html, 'type="submit"') === 1, 'merged general settings');
+        continue;
+    }
     if (in_array($page, ['rules', 'channels'], true)) {
         $type = 'sms';
         $policy = \Chencongbao\SmsForwarderService\RuleManager::read();

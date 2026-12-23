@@ -1,0 +1,1010 @@
+{
+  "ding": {
+    "name": "钉钉群机器人",
+    "fields": [
+      {
+        "key": "token",
+        "label": "Webhook",
+        "kind": "et",
+        "tip": "例：https://oapi.dingtalk.com/robot/send?access_token=XXX",
+        "hint": "机器人设置→webhook"
+      },
+      {
+        "key": "secret",
+        "label": "加签 Secret",
+        "kind": "et",
+        "hint": "机器人设置→安全设置→加签"
+      },
+      {
+        "key": "at_all",
+        "label": "是否@所有人",
+        "kind": "sb",
+        "default": true
+      },
+      {
+        "key": "at_mobiles",
+        "label": "被@人的手机号",
+        "kind": "et",
+        "tip": "Tips：多个手机号用逗号分开，例如：18888888888,19999999999"
+      },
+      {
+        "key": "at_dingtalk_ids",
+        "label": "被@人的钉钉号",
+        "kind": "et",
+        "tip": "Tips：多个钉钉号用逗号分开，例如：user1,user2"
+      },
+      {
+        "key": "msg_type",
+        "label": "消息类型",
+        "kind": "rg",
+        "choices": [
+          "文本类型",
+          "Markdown类型"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "title_template",
+        "label": "标题模板",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      }
+    ]
+  },
+  "email": {
+    "name": "电子邮箱",
+    "fields": [
+      {
+        "key": "heading",
+        "label": "✱帐户管理"
+      },
+      {
+        "key": "from_email",
+        "label": "发件邮箱",
+        "kind": "et",
+        "hint": "填写 @ 前面的用户名"
+      },
+      {
+        "key": "mail_type",
+        "label": "",
+        "kind": "sp",
+        "choices": [
+          "@qq.com",
+          "@foxmail.com",
+          "@exmail.qq.com",
+          "@gmail.com",
+          "@yeah.net",
+          "@163.com",
+          "@126.com",
+          "@sina.com",
+          "@sina.cn",
+          "@139.com",
+          "@189.cn",
+          "@icloud.com",
+          "其他邮箱"
+        ]
+      },
+      {
+        "key": "pwd",
+        "label": "登录密码",
+        "kind": "et",
+        "hint": "填写登录密码 或 授权码"
+      },
+      {
+        "key": "from_email_alias",
+        "label": "发件邮箱别名",
+        "kind": "et",
+        "hint": "可选, 用于显示发件人地址"
+      },
+      {
+        "key": "nickname",
+        "label": "发件人昵称",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      },
+      {
+        "key": "heading",
+        "label": "✱服务器信息"
+      },
+      {
+        "key": "host",
+        "label": "主机",
+        "kind": "et"
+      },
+      {
+        "key": "port",
+        "label": "端口",
+        "kind": "et"
+      },
+      {
+        "key": "ssl",
+        "label": "开启SSL",
+        "kind": "sb",
+        "default": true
+      },
+      {
+        "key": "startTls",
+        "label": "开启StartTLS",
+        "kind": "sb",
+        "default": false
+      },
+      {
+        "key": "heading",
+        "label": "✱邮件设置"
+      },
+      {
+        "key": "encryption_protocol",
+        "label": "端对端加密",
+        "kind": "rg",
+        "tip": "Tip：若要加密或签名邮件，需指定OpenPGP或S/MIME证书",
+        "choices": [
+          "明文",
+          "S/MIME",
+          "OpenPGP",
+          "OpenKeychain"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "sender_keystore",
+        "label": "发件人S/MIME签名私钥（可选）",
+        "kind": "et",
+        "tip": "指定证书",
+        "hint": "可选，下载证书文件到 Download 目录"
+      },
+      {
+        "key": "sender_password",
+        "label": "证书密码",
+        "kind": "et",
+        "hint": "`私钥证书`对应的导入密钥"
+      },
+      {
+        "key": "recipients",
+        "label": "收件人邮箱",
+        "tip": "Tip: 点击按钮添加收件人邮箱"
+      },
+      {
+        "key": "title_template",
+        "label": "邮件主题",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      }
+    ]
+  },
+  "bark": {
+    "name": "Bark",
+    "fields": [
+      {
+        "key": "server",
+        "label": "Bark-Server",
+        "kind": "et",
+        "tip": "例：https://api.day.app/XXXXXXXX/"
+      },
+      {
+        "key": "group",
+        "label": "分组名称",
+        "kind": "et",
+        "hint": "可选，例：LUCKYPAY转发器"
+      },
+      {
+        "key": "icon",
+        "label": "消息图标",
+        "kind": "et",
+        "hint": "可选，填写Url，图片不要太大"
+      },
+      {
+        "key": "call",
+        "label": "持续提醒",
+        "kind": "sb",
+        "default": true
+      },
+      {
+        "key": "sound",
+        "label": "消息声音",
+        "kind": "et",
+        "hint": "可选，例：minuet.caf"
+      },
+      {
+        "key": "badge",
+        "label": "消息角标",
+        "kind": "et",
+        "hint": "可选，例：888"
+      },
+      {
+        "key": "url",
+        "label": "消息链接",
+        "kind": "et",
+        "hint": "可选，例：https://github.com/pppscn/SmsForwarder"
+      },
+      {
+        "key": "level",
+        "label": "通知级别",
+        "kind": "sp",
+        "choices": [
+          "重要警告, 在静音模式下也会响铃",
+          "立即亮屏显示通知",
+          "时效性通知，可在专注状态下显示通知",
+          "仅添加到通知列表，不会亮屏提醒"
+        ]
+      },
+      {
+        "key": "title_template",
+        "label": "标题模板",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      },
+      {
+        "key": "auto_copy_template",
+        "label": "自动复制",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      },
+      {
+        "key": "encryption_algorithm",
+        "label": "加密算法",
+        "kind": "sp",
+        "choices": [
+          "不加密",
+          "AES128/CBC/PKCS7Padding",
+          "AES128/ECB/PKCS7Padding",
+          "AES192/CBC/PKCS7Padding",
+          "AES192/ECB/PKCS7Padding",
+          "AES256/CBC/PKCS7Padding",
+          "AES256/ECB/PKCS7Padding",
+          "AES256/GCM/NoPadding"
+        ]
+      },
+      {
+        "key": "encryption_key",
+        "label": "加密密钥",
+        "kind": "et",
+        "hint": "对应bark上的key"
+      },
+      {
+        "key": "encryption_iv",
+        "label": "偏移向量",
+        "kind": "et",
+        "hint": "对应bark上的iv 或 留空随机产生"
+      }
+    ]
+  },
+  "webhook": {
+    "name": "Webhook",
+    "fields": [
+      {
+        "key": "method",
+        "kind": "rg",
+        "label": "请求方式",
+        "choices": [
+          "POST",
+          "GET",
+          "PUT",
+          "PATCH"
+        ]
+      },
+      {
+        "key": "webServer",
+        "kind": "et",
+        "label": "Webhook Server",
+        "tip": "例如：https://a.b.com/msg?token=xyz"
+      },
+      {
+        "key": "webParams",
+        "kind": "et",
+        "label": "消息模板",
+        "tip": "例如：payload=%7B%22text%22%3A%22[msg]%22%7D [msg]将被替换成短信内容。\n支持Json格式，例如：{\"text\":\"[msg]\"}。\n注意：除JSON格式外，msg会自动进行URLEncoder",
+        "hint": "可选"
+      },
+      {
+        "key": "Secret",
+        "label": "Secret：置空则不计算sign",
+        "hint": "可选"
+      },
+      {
+        "key": "Response",
+        "label": "成功应答关键字：置空则http状态200即为成功",
+        "hint": "可选"
+      },
+      {
+        "key": "headers",
+        "label": "Headers"
+      },
+      {
+        "key": "proxyType",
+        "label": "代理设置",
+        "kind": "rg",
+        "choices": [
+          "无代理",
+          "HTTP",
+          "SOCKS"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "proxyHost",
+        "label": "主机名",
+        "kind": "et"
+      },
+      {
+        "key": "proxyPort",
+        "label": "端口号",
+        "kind": "et"
+      },
+      {
+        "key": "proxyAuthenticator",
+        "label": "代理身份验证",
+        "kind": "sb",
+        "default": false
+      },
+      {
+        "key": "proxyUsername",
+        "label": "用户",
+        "kind": "et"
+      },
+      {
+        "key": "proxyPassword",
+        "label": "密码",
+        "kind": "et"
+      }
+    ]
+  },
+  "wework": {
+    "name": "企微群机器人",
+    "fields": [
+      {
+        "key": "webHook",
+        "label": "WebHook地址",
+        "kind": "et",
+        "tip": "示例：https://qyapi.weixin.qq.com/cgixx?key=xxx"
+      },
+      {
+        "key": "msg_type",
+        "label": "消息类型",
+        "kind": "rg",
+        "choices": [
+          "纯文本",
+          "Markdown"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "at_all",
+        "label": "是否@所有人",
+        "kind": "sb",
+        "default": true
+      },
+      {
+        "key": "at_user_ids",
+        "label": "被@人的userid",
+        "kind": "et",
+        "tip": "Tips：多个userid用逗号分开，例如：user1,user2"
+      },
+      {
+        "key": "at_mobiles",
+        "label": "被@人的手机号",
+        "kind": "et",
+        "tip": "Tips：多个手机号用逗号分开，例如：18888888888,19999999999"
+      }
+    ]
+  },
+  "wework_app": {
+    "name": "企微应用消息",
+    "fields": [
+      {
+        "key": "corpID",
+        "label": "企业ID",
+        "kind": "et"
+      },
+      {
+        "key": "agentID",
+        "label": "AgentId",
+        "kind": "et"
+      },
+      {
+        "key": "secret",
+        "label": "Secret",
+        "kind": "et"
+      },
+      {
+        "key": "at_all",
+        "label": "是否@所有人",
+        "kind": "sb",
+        "default": false
+      },
+      {
+        "key": "toUser",
+        "label": "指定成员",
+        "kind": "et",
+        "tip": "Tip：接收消息的成员ID列表（多个用‘|’分隔，最多支持1000个）"
+      },
+      {
+        "key": "toParty",
+        "label": "指定部门",
+        "kind": "et",
+        "tip": "Tip：接收消息的部门ID列表（多个用‘|’分隔，最多支持1000个）"
+      },
+      {
+        "key": "toTag",
+        "label": "指定标签",
+        "kind": "et",
+        "tip": "Tip：接收消息的标签ID列表（多个用‘|’分隔，最多支持1000个）"
+      },
+      {
+        "key": "proxyType",
+        "label": "代理设置",
+        "kind": "rg",
+        "choices": [
+          "无代理",
+          "HTTP",
+          "SOCKS"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "proxyHost",
+        "label": "主机名",
+        "kind": "et"
+      },
+      {
+        "key": "proxyPort",
+        "label": "端口号",
+        "kind": "et"
+      },
+      {
+        "key": "proxyAuthenticator",
+        "label": "代理身份验证",
+        "kind": "sb",
+        "default": false
+      },
+      {
+        "key": "proxyUsername",
+        "label": "用户",
+        "kind": "et"
+      },
+      {
+        "key": "proxyPassword",
+        "label": "密码",
+        "kind": "et"
+      },
+      {
+        "key": "customizeAPI",
+        "label": "自定义API",
+        "kind": "et",
+        "tip": "Tip：通过反向代理(proxy_pass)绕过IP白名单限制"
+      }
+    ]
+  },
+  "serverchan": {
+    "name": "Server酱·Turbo版",
+    "fields": [
+      {
+        "key": "sendKey",
+        "label": "SendKey",
+        "kind": "et"
+      },
+      {
+        "key": "channel",
+        "label": "消息通道",
+        "kind": "et",
+        "tip": "提示：动态指定，支持最多两个通道，用竖线|隔开",
+        "hint": "选填，例如发送服务号和企业微信应用，则填 9|66"
+      },
+      {
+        "key": "openid",
+        "label": "抄送OpenID",
+        "kind": "et",
+        "tip": "提示：只支持测试号和企业微信应用消息通道",
+        "hint": "选填，多个openid用半角逗号,隔开"
+      }
+    ]
+  },
+  "telegram": {
+    "name": "Telegram机器人",
+    "fields": [
+      {
+        "key": "apiToken",
+        "label": "ApiToken 或 自定义代理地址(http开头)",
+        "kind": "et"
+      },
+      {
+        "key": "method",
+        "label": "请求方式",
+        "kind": "rg",
+        "choices": [
+          "POST",
+          "GET"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "parse_mode",
+        "label": "解析模式",
+        "kind": "rg",
+        "choices": [
+          "Text",
+          "Html",
+          "MarkdownV2"
+        ],
+        "initial": 1
+      },
+      {
+        "key": "chatId",
+        "label": "被通知人(或群组)的ChatId",
+        "kind": "et",
+        "hint": "请按照wiki中的步骤获取"
+      },
+      {
+        "key": "messageThreadId",
+        "label": "被通知群组对应的Topic",
+        "kind": "et",
+        "hint": "可选，请按照wiki中的步骤获取"
+      },
+      {
+        "key": "proxyType",
+        "label": "代理设置",
+        "kind": "rg",
+        "choices": [
+          "无代理",
+          "HTTP",
+          "SOCKS"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "proxyHost",
+        "label": "主机名",
+        "kind": "et"
+      },
+      {
+        "key": "proxyPort",
+        "label": "端口号",
+        "kind": "et"
+      },
+      {
+        "key": "proxyAuthenticator",
+        "label": "代理身份验证",
+        "kind": "sb",
+        "default": false
+      },
+      {
+        "key": "proxyUsername",
+        "label": "用户",
+        "kind": "et"
+      },
+      {
+        "key": "proxyPassword",
+        "label": "密码",
+        "kind": "et"
+      }
+    ]
+  },
+  "sms": {
+    "name": "手机短信",
+    "fields": [
+      {
+        "key": "simSlot",
+        "label": "发送卡槽",
+        "kind": "rg",
+        "choices": [
+          "原进原出",
+          "SIM1",
+          "SIM2"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "mobiles",
+        "label": "接收手机",
+        "kind": "et",
+        "tip": "Tips：\n1.多个号码以半角分号分隔，例如：15888888888;19999999999\n2.允许插入`{{来源号码}}`标签来实现短信自动回复（短信/来电场景）"
+      },
+      {
+        "key": "onlyNoNetwork",
+        "label": "仅当无网络时启用",
+        "kind": "sb",
+        "default": true
+      }
+    ]
+  },
+  "feishu": {
+    "name": "飞书群机器人",
+    "fields": [
+      {
+        "key": "webhook",
+        "label": "Webhook 地址",
+        "kind": "et",
+        "hint": "群机器人→Webhook 地址"
+      },
+      {
+        "key": "secret",
+        "label": "加签 Secret (没有可不填)",
+        "kind": "et",
+        "hint": "群机器人→安全设置→签名校验"
+      },
+      {
+        "key": "at_all",
+        "label": "是否@所有人",
+        "kind": "sb",
+        "default": false
+      },
+      {
+        "key": "at_open_ids",
+        "label": "@ 指定人 (open_id 或 user_id)",
+        "kind": "et",
+        "tip": "填写用户的 open_id 或 user_id，多个用英文逗号分隔，留空则不@"
+      },
+      {
+        "key": "msg_type",
+        "label": "消息类型",
+        "kind": "rg",
+        "choices": [
+          "纯文本",
+          "消息卡片"
+        ],
+        "initial": 1
+      },
+      {
+        "key": "title_template",
+        "label": "标题模板",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      },
+      {
+        "key": "message_card",
+        "label": "自定义消息卡片Json",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      }
+    ]
+  },
+  "pushplus": {
+    "name": "PushPlus",
+    "fields": [
+      {
+        "key": "website",
+        "label": "官网地址",
+        "kind": "rg",
+        "tip": "注意：请认真甄别您当前访问的官网地址",
+        "choices": [
+          "www.pushplus.plus",
+          "pushplus.hxtrip.com"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "token",
+        "label": "用户令牌",
+        "kind": "et",
+        "hint": "请前往对应的官网地址获取"
+      },
+      {
+        "key": "topic",
+        "label": "群组编码",
+        "kind": "et",
+        "hint": "可选"
+      },
+      {
+        "key": "template",
+        "label": "发送模板",
+        "kind": "et",
+        "default": "html"
+      },
+      {
+        "key": "channel",
+        "label": "发送渠道",
+        "kind": "et",
+        "default": "wechat"
+      },
+      {
+        "key": "webhook",
+        "label": "webhook",
+        "kind": "et",
+        "hint": "可选"
+      },
+      {
+        "key": "validTime",
+        "label": "有效时间(秒)",
+        "kind": "et",
+        "hint": "可选"
+      },
+      {
+        "key": "callbackUrl",
+        "label": "回调地址",
+        "kind": "et",
+        "hint": "可选"
+      },
+      {
+        "key": "title_template",
+        "label": "标题模板",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      }
+    ]
+  },
+  "gotify": {
+    "name": "Gotify",
+    "fields": [
+      {
+        "key": "webServer",
+        "label": "WebServer",
+        "kind": "et",
+        "tip": "例：https://push.ppps.cn/message?token=<apptoken>"
+      },
+      {
+        "key": "title_template",
+        "label": "标题模板",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      },
+      {
+        "key": "priority",
+        "label": "优先级（1 – 9）",
+        "kind": "et",
+        "default": "1"
+      }
+    ]
+  },
+  "ding_app": {
+    "name": "钉钉企业机器人",
+    "fields": [
+      {
+        "key": "agentID",
+        "label": "AgentId",
+        "kind": "et"
+      },
+      {
+        "key": "appKey",
+        "label": "AppKey",
+        "kind": "et"
+      },
+      {
+        "key": "appSecret",
+        "label": "AppSecret",
+        "kind": "et"
+      },
+      {
+        "key": "userIds",
+        "label": "指定成员",
+        "kind": "et",
+        "tip": "Tip：接收用户的userid，每次最多传20个（用‘|’分隔）"
+      },
+      {
+        "key": "msg_type",
+        "label": "消息类型",
+        "kind": "rg",
+        "choices": [
+          "文本类型",
+          "Markdown类型"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "title_template",
+        "label": "标题模板",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      },
+      {
+        "key": "proxyType",
+        "label": "代理设置",
+        "kind": "rg",
+        "choices": [
+          "无代理",
+          "HTTP",
+          "SOCKS"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "proxyHost",
+        "label": "主机名",
+        "kind": "et"
+      },
+      {
+        "key": "proxyPort",
+        "label": "端口号",
+        "kind": "et"
+      },
+      {
+        "key": "proxyAuthenticator",
+        "label": "代理身份验证",
+        "kind": "sb",
+        "default": false
+      },
+      {
+        "key": "proxyUsername",
+        "label": "用户",
+        "kind": "et"
+      },
+      {
+        "key": "proxyPassword",
+        "label": "密码",
+        "kind": "et"
+      }
+    ]
+  },
+  "feishu_app": {
+    "name": "飞书企业应用",
+    "fields": [
+      {
+        "key": "app_id",
+        "label": "App ID",
+        "kind": "et"
+      },
+      {
+        "key": "app_secret",
+        "label": "App Secret",
+        "kind": "et"
+      },
+      {
+        "key": "receive_id_type",
+        "label": "消息接收者ID类型",
+        "kind": "rg",
+        "choices": [
+          "Open ID",
+          "User ID",
+          "Union ID",
+          "电子邮箱",
+          "Chat ID"
+        ],
+        "initial": 1
+      },
+      {
+        "key": "receive_id",
+        "label": "消息接收者ID",
+        "kind": "et"
+      },
+      {
+        "key": "msg_type",
+        "label": "消息类型",
+        "kind": "rg",
+        "choices": [
+          "纯文本",
+          "消息卡片"
+        ],
+        "initial": 1
+      },
+      {
+        "key": "title_template",
+        "label": "标题模板",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      },
+      {
+        "key": "message_card",
+        "label": "自定义消息卡片Json",
+        "kind": "et",
+        "tip": "Tip：按需插入内容标签；留空使用默认模版"
+      }
+    ]
+  },
+  "scheme": {
+    "name": "URL Scheme",
+    "fields": [
+      {
+        "key": "url_scheme",
+        "label": "URL Scheme",
+        "kind": "et",
+        "tip": "示例：myapp://api/add?&type=0&msg=[msg]"
+      }
+    ]
+  },
+  "socket": {
+    "name": "Socket",
+    "fields": [
+      {
+        "key": "method",
+        "label": "请求方式",
+        "kind": "rg",
+        "choices": [
+          "MQTT",
+          "TCP",
+          "UDP"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "address",
+        "label": "服务端IP：",
+        "kind": "et"
+      },
+      {
+        "key": "port",
+        "label": "端口：",
+        "kind": "et"
+      },
+      {
+        "key": "username",
+        "label": "用户",
+        "kind": "et",
+        "hint": "可选"
+      },
+      {
+        "key": "password",
+        "label": "密码",
+        "kind": "et",
+        "hint": "可选"
+      },
+      {
+        "key": "inCharset",
+        "label": "输入编码",
+        "kind": "et"
+      },
+      {
+        "key": "outCharset",
+        "label": "输出编码",
+        "kind": "et"
+      },
+      {
+        "key": "msgTemplate",
+        "label": "消息模板",
+        "kind": "et",
+        "tip": "例如：payload=%7B%22text%22%3A%22[msg]%22%7D [msg]将被替换成短信内容。\n支持Json格式，例如：{\"text\":\"[msg]\"}。\n注意：除JSON格式外，msg会自动进行URLEncoder",
+        "hint": "可选"
+      },
+      {
+        "key": "Secret",
+        "label": "Secret：置空则不计算sign",
+        "kind": "et",
+        "hint": "可选"
+      },
+      {
+        "key": "Response",
+        "label": "成功应答关键字：置空则发出即成功",
+        "kind": "et",
+        "hint": "可选"
+      },
+      {
+        "key": "inMessageTopic",
+        "label": "输入消息主题",
+        "kind": "et",
+        "hint": "接收对应主题的消息"
+      },
+      {
+        "key": "outMessageTopic",
+        "label": "输出消息主题",
+        "kind": "et",
+        "hint": "发送对应主题的消息"
+      },
+      {
+        "key": "uriType",
+        "label": "通信方式",
+        "kind": "rg",
+        "choices": [
+          "TCP",
+          "SSL"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "clientId",
+        "label": "客户端ID",
+        "kind": "et",
+        "hint": "如果为空则为随机值"
+      },
+      {
+        "key": "path",
+        "label": "通信路径",
+        "kind": "et",
+        "hint": "用于在使用ws进行通信时设置uri"
+      },
+      {
+        "key": "qos",
+        "label": "QoS服务质量",
+        "kind": "rg",
+        "choices": [
+          "最多一次(0)",
+          "最少一次(1)",
+          "只一次(2)"
+        ],
+        "initial": 0
+      },
+      {
+        "key": "retained",
+        "label": "保留消息（Retained Message）",
+        "kind": "sb",
+        "default": false
+      }
+    ]
+  }
+}

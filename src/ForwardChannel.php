@@ -33,6 +33,12 @@ final class ForwardChannel
 
     public static function parse(array $input, ?array $old): array
     {
+        if (($input['execution'] ?? '') === 'phone') {
+            return PhoneChannel::parse($input);
+        }
+        if (($old['execution'] ?? '') === 'phone') {
+            throw ValidationException::withMessages(['execution'=>'手机通道不能改为服务端执行']);
+        }
         $a = Validator::make($input, [
             'name' => 'required|string|max:48', 'provider' => ['required', Rule::in(array_keys(self::PROVIDERS))],
             'target' => 'required|string|max:320', 'enabled' => 'required|boolean', 'key' => 'nullable|string|max:512',
@@ -113,7 +119,7 @@ final class ForwardChannel
     {
         $channels = array_column($policy['channels'] ?? [], null, 'id');
         foreach ($rule['channels'] as $id) {
-            if ($id === 'local' || in_array($channels[$id]['provider'] ?? '', self::LOCAL, true)) {
+            if ($id === 'local' || ($channels[$id]['execution'] ?? '') === 'phone' || in_array($channels[$id]['provider'] ?? '', self::LOCAL, true)) {
                 return true;
             }
         }
@@ -123,7 +129,7 @@ final class ForwardChannel
 
     public static function summaries(array $policy): array
     {
-        return array_map(static fn ($c) => array_intersect_key($c, array_flip(['id', 'name', 'provider', 'target', 'enabled', 'agent', 'options'])) +
+        return array_map(static fn ($c) => array_intersect_key($c, array_flip(['id', 'name', 'provider', 'target', 'enabled', 'agent', 'options', 'execution', 'defaults'])) +
             ['label' => self::PROVIDERS[$c['provider']][0], 'details' => ChannelOptions::description($c)], $policy['channels'] ?? []);
     }
 }

@@ -109,6 +109,7 @@ final class ChannelOptions
 
     public static function description(array $channel): string
     {
+        if (($channel['execution'] ?? '') === 'phone') return '需要在手机上配置、测试并确认';
         $items = [];
         foreach (self::fields($channel['provider']) as $k => [$label,$default,$kind]) {
             $v = $channel['options'][$k] ?? $default;

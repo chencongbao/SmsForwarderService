@@ -24,6 +24,14 @@ class Dashboard
     {
         $this->guard($page);
 
+        if ($page === 'enhanced') {
+            return redirect(admin_url('sms-forwarder/general').'#sf-enhanced');
+        }
+        if ($page === 'general') {
+            $policy = RuleManager::read();
+            $html = view('sfs::'.$page, compact('policy'))->render();
+            return response($content->header(Install::PAGES[$page])->body($html)->render())->header('Cache-Control', 'private, no-store');
+        }
         if (in_array($page, ['rules', 'channels'], true)) {
             $type = request('type', 'sms');
             abort_unless(is_string($type) && isset(ForwardRule::TYPES[$type]), 404);
@@ -62,8 +70,13 @@ class Dashboard
     {
         $this->guard($page);
         abort_unless(hash_equals($r->session()->token(), (string) $r->input('_token')), 419);
-        if (in_array($page, ['rules', 'channels'], true)) {
+        if (in_array($page, ['rules', 'channels', 'general', 'enhanced'], true)) {
+            abort_unless(($page === 'general') === ($r->input('action') === 'general'), 422);
             try {
+                if ($page === 'enhanced') {
+                    abort_unless($r->input('action') === 'enhanced', 422);
+                    return response()->json(EnhancedSettings::save($r->all(), (int) Admin::user()->getKey()));
+                }
                 if ($r->input('action') === 'channel_check') {
                     $request = $r->validate(['id' => 'nullable|uuid']);
                     $policy = RuleManager::read();

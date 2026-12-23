@@ -154,6 +154,7 @@ final class ForwardRule
     public static function first(array $policy, array $message): ?array
     {
         $type = $message['type'] ?? '';
+        if (!GeneralSettings::allows($policy, $message)) return null;
         if (! isset($policy['forward'][$type])) {
             return ['channels' => ['archive']];
         }
@@ -162,6 +163,9 @@ final class ForwardRule
         }
         foreach ($policy['forward'][$type] as $rule) {
             if (self::matches($rule, $message, $policy['zone'])) {
+                if ($rule['template'] === '' && !empty($policy['general']['use_template'])) {
+                    $rule['template'] = $policy['general']['template'];
+                }
                 return $rule;
             }
         }
