@@ -9,7 +9,7 @@ final class GeneralSettings
 {
     public const DEFAULTS = [
         'sms'=>false, 'call'=>false, 'notification'=>false, 'call_types'=>[],
-        'duplicate_seconds'=>0, 'start'=>'00:00', 'end'=>'00:00', 'quiet_log'=>false,
+        'duplicate_seconds'=>0,
         'retries'=>0, 'timeout'=>10, 'notice'=>'', 'use_template'=>false, 'template'=>'',
     ];
 
@@ -17,7 +17,6 @@ final class GeneralSettings
     {
         $rules = [
             'call_types'=>'present|array|max:3','call_types.*'=>'integer|distinct|in:1,2,3',
-            'start'=>'required|date_format:H:i','end'=>'required|date_format:H:i',
             'duplicate_seconds'=>'required|integer|between:0,120',
             'retries'=>'required|integer|between:0,10','timeout'=>'required|integer|between:1,60',
             'notice'=>'nullable|string|max:160','template'=>'nullable|string|max:1024',
@@ -48,13 +47,6 @@ final class GeneralSettings
     public static function allows(array $policy, array $message): bool
     {
         $g = $policy['general'] ?? null;
-        if (!$g) return true;
-        if (empty($g[$message['type'] ?? ''])) return false;
-        $start=$g['start'];
-        $end=$g['end'];
-        if ($start===$end) return true;
-        if (!is_int($message['received_at'] ?? null)) return false;
-        $time = (new \DateTimeImmutable('@'.$message['received_at']))->setTimezone(new \DateTimeZone($policy['zone'] ?? 'UTC'))->format('H:i');
-        return $start < $end ? ($time < $start || $time >= $end) : ($time >= $end && $time < $start);
+        return !$g || !empty($g[$message['type'] ?? '']);
     }
 }

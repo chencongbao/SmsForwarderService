@@ -238,12 +238,12 @@ class ForwardRulesTest extends TestCase
         RuleManager::save(['revision'=>2,'timeout'=>61]+$input,1);
     }
 
-    public function test_global_quiet_hours_switch_and_template_precedence(): void
+    public function test_legacy_quiet_hours_ignored_and_template_precedence(): void
     {
         $r=ForwardRule::parse(['days'=>[],'start'=>'00:00','end'=>'00:00']+$this->sample());
         $p=['zone'=>'UTC','forward'=>['sms'=>[$r]],'general'=>['sms'=>true,'start'=>'22:00','end'=>'06:00','use_template'=>true,'template'=>'G {content}']];
         $m=['type'=>'sms','slot'=>0,'source'=>'SHOP','content'=>'Ready 123','received_at'=>strtotime('2026-12-22 01:00 UTC')];
-        $this->assertNull(ForwardRule::first($p,$m));
+        $this->assertNotNull(ForwardRule::first($p,$m));
         $m['received_at']+=5*3600;
         $this->assertSame($r['template'],ForwardRule::first($p,$m)['template']);
         $p['forward']['sms'][0]['template']='';
@@ -256,7 +256,10 @@ class ForwardRulesTest extends TestCase
     {
         $r = ForwardRule::parse($this->sample());
         $m = ['type' => 'sms', 'slot' => 0, 'source' => 'SHOP', 'content' => 'Ready 123', 'received_at' => strtotime('2026-12-22 01:00 UTC')];
-        $this->assertFalse(ForwardRule::matches($r, $m, 'UTC'));
+        $r['start'] = '22:00';
+        $r['end'] = '06:00';
+        $r['days'] = [1];
+        $this->assertTrue(ForwardRule::matches($r, $m, 'UTC'));
         $m['received_at'] += 5 * 3600;
         $this->assertTrue(ForwardRule::matches($r, $m, 'UTC'));
         $this->assertSame('提醒 SIM-1 Ready ***', ForwardRule::render($r, $m, 'UTC'));
@@ -487,7 +490,7 @@ class ForwardRulesTest extends TestCase
         RuleManager::save($app, 1);
         $policy = DevicePolicy::read($this->id);
         $this->assertSame('local', ForwardRule::first($policy, ['type' => 'call', 'call_type' => '未接', 'received_at' => strtotime('2026-12-22 06:00 UTC')])['channels'][0]);
-        $this->assertNull(ForwardRule::first($policy, ['type' => 'call', 'call_type' => '未接', 'received_at' => strtotime('2026-12-21 06:00 UTC')]));
+        $this->assertNotNull(ForwardRule::first($policy, ['type' => 'call', 'call_type' => '未接', 'received_at' => strtotime('2026-12-21 06:00 UTC')]));
         $this->assertSame(-1, ForwardRule::first($policy, ['type' => 'notification', 'title' => '发货通知', 'received_at' => strtotime('2026-12-22 06:00 UTC')])['slot']);
         $this->assertSame(403, $this->api('message', ['type' => 'call', 'revision' => 3, 'content' => 'test', 'source' => '123'])->getStatusCode());
         $this->assertSame(0, DB::table('sfs_messages')->count());

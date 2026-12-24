@@ -12,7 +12,7 @@ class Hub
     private static function configStamp(object $device, array $policy, array $enhanced): string
     {
         return hash('sha256', json_encode([
-            $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
+            'all-day-v1', $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -76,7 +76,7 @@ class Hub
 
     public static function signed(string $op, string $body, string $id, string $timestamp, string $nonce, string $signature): array
     {
-        abort_unless(in_array($op, ['heartbeat', 'message', 'pulse', 'logout', 'apps'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
+        abort_unless(in_array($op, ['heartbeat', 'message', 'pulse', 'logout', 'apps', 'diagnostics'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
         $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature) {
             $d = DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first();
             abort_unless($d && $d->secret, 401);
@@ -101,6 +101,9 @@ class Hub
                 self::audit('logout', $id);
                 return [['status' => 'logged_out'], null];
             }
+            if ($op === 'diagnostics') {
+                return [ForwardDiagnostics::receive($d, $data), null];
+            }
             if ($op === 'apps') {
                 return [DeviceApps::receive($id, $data), null];
             }
@@ -120,6 +123,7 @@ class Hub
                 $a += DeviceProfile::sync($d, $data);
                 $config['config_stamp'] = self::configStamp($d, $policy, $enhanced);
                 $config['device_profile'] = true;
+                $config['diagnostics'] = true;
                 $config['app_inventory'] = DeviceApps::scope($id, $enhanced);
                 $a['accepted'] = $config['enabled'] && (int) $a['accepted'] === (int) $d->revision ? $d->revision : 0;
                 return [$config, Presence::touch($d, $a) ? new Events\DeviceOnline($id) : null];
@@ -152,6 +156,7 @@ class Hub
                 $sent = false;
             }
             $result['delivery'] = $sent ? 'sent' : 'failed';
+            if ($sent && $outcome[2][1]['channels'] === ['archive']) $result['archived'] = true;
             // Preserve the original validated fields. Never retry delivery for a log write failure.
             $record = $outcome[3];
             $record['delivery'] = $sent && $outcome[2][1]['channels'] === ['archive']

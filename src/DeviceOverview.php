@@ -11,7 +11,7 @@ final class DeviceOverview
 {
     public static function render(Request $request): string
     {
-        $tabs = ['sms' => '短信', 'call' => '通话', 'notification' => '应用'];
+        $tabs = ['sms' => '短信', 'call' => '通话', 'notification' => '应用', 'diagnostics' => '诊断'];
         $type = $request->query('type', 'sms');
         $id = $request->query('device');
         $device = null;
@@ -36,16 +36,22 @@ final class DeviceOverview
             abort_unless(is_string($id) && Str::isUuid($id) && is_string($type) && isset($tabs[$type]), 404);
             $device = $devices->where('id', $id)->first();
             abort_unless($device, 404);
-            $rows = $type === 'call' ? null : DB::table('sfs_messages')
-                ->where('device_id', $id)->where('type', $type)->latest('id')
-                ->simplePaginate(30, ['created_at', 'payload']);
-            foreach ($rows ?? [] as $row) {
-                try {
-                    $row->data = json_decode(Crypt::decryptString($row->payload), true, 32, JSON_THROW_ON_ERROR);
-                } catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException $e) {
-                    $row->data = ['content' => '记录无法读取', 'delivery' => 'unknown'];
+            if ($type === 'diagnostics') {
+                $rows = DB::table('sfs_diagnostics')->where('device_id', $id)
+                    ->orderByDesc('occurred_at')->orderByDesc('id')
+                    ->simplePaginate(30, ['occurred_at','type','outcome','created_at']);
+            } else {
+                $rows = $type === 'call' ? null : DB::table('sfs_messages')
+                    ->where('device_id', $id)->where('type', $type)->latest('id')
+                    ->simplePaginate(30, ['created_at', 'payload']);
+                foreach ($rows ?? [] as $row) {
+                    try {
+                        $row->data = json_decode(Crypt::decryptString($row->payload), true, 32, JSON_THROW_ON_ERROR);
+                    } catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException $e) {
+                        $row->data = ['content' => '记录无法读取', 'delivery' => 'unknown'];
+                    }
+                    unset($row->payload);
                 }
-                unset($row->payload);
             }
         }
         $url = fn (array $params) => admin_url('sms-forwarder/devices?'.http_build_query(['iframe_tab_child' => 1] + $params));

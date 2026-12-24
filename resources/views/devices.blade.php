@@ -124,7 +124,20 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 <a href="{{ $url(['device'=>$device->id,'type'=>$key]) }}" @if($type===$key) aria-current="page" @endif>{{ $label }}</a>
 @endforeach
 </nav>
-@if($type==='call')
+@if($type==='diagnostics')
+<p class="text-muted">仅记录已授权来源的处理结果。断网时由手机暂存，联网后补传。排队或服务端接收不代表发送成功。</p>
+<div class="table-responsive"><table class="table table-hover">
+<thead><tr><th>发生时间</th><th>类型</th><th>处理结果</th><th>上报时间</th></tr></thead>
+<tbody>
+@forelse($rows as $row)
+<tr><td>{{ $row->occurred_at }}</td><td>{{ $row->type==='sms'?'短信':'应用通知' }}</td>
+<td class="sf-text">{{ \Chencongbao\SmsForwarderService\ForwardDiagnostics::RESULTS[$row->outcome] ?? '未知' }}</td>
+<td>{{ $row->created_at }}</td></tr>
+@empty
+<tr><td class="sf-empty" colspan="4">暂无诊断记录</td></tr>
+@endforelse
+</tbody></table></div>
+@elseif($type==='call')
 <div class="sf-empty">通话日志仅保存在手机上，请在该设备的「首页 → 通话」查看。</div>
 @else
 <div class="table-responsive"><table class="table table-hover">

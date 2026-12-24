@@ -163,12 +163,14 @@ $msg = ['message_id' => (string) Str::uuid(), 'source' => '10001', 'content' => 
 check(callApi('message', $msg)->status() === 403, 'phone confirmation required');
 $beat['accepted'] = 3;
 callApi('heartbeat', $beat);
+require __DIR__.'/diagnostics.php';
 check(callApi('message', array_replace($msg, ['source' => '10002']))->status() === 403, 'reject unlisted source');
 check(callApi('message', $msg)->getData()->duplicate === false && callApi('message', $msg)->getData()->duplicate === true, 'message idempotency');
 check(! str_contains(DB::table('sfs_messages')->value('payload'), '测试') && DB::table('sfs_devices')->value('secret') !== $key, 'encrypted storage');
 check(callApi('message', array_replace($msg, ['source' => 'com.demo', 'type' => 'notification', 'message_id' => (string) Str::uuid()]))->status() === 200, 'notification');
 Dashboard::change('rules', ['id' => $id, 'sms' => '10001'], 'admin');
 check(callApi('message', $msg)->status() === 403, 'changes invalidate old consent');
+check(callApi('diagnostics',$eventsBatch)->status() === 403, 'diagnostics require active consent');
 DB::table('sfs_devices')->update(['last_seen' => now()->subHours(2)]);
 (new Maintain)->handle();
 (new Maintain)->handle();
@@ -224,8 +226,10 @@ foreach (Install::PAGES as $page => $name) {
 require __DIR__.'/device-switch.php';
 require __DIR__.'/device-apps.php';
 require __DIR__.'/presence.php';
+DB::table('sfs_diagnostics')->update(['created_at' => now()->subDays(31)]);
 DB::table('sfs_messages')->update(['created_at' => now()->subDays(31)]);
 (new Maintain)->handle();
+check(!DB::table('sfs_diagnostics')->exists(), 'expired diagnostics removed');
 check(DB::table('sfs_messages')->count() === 0 && DB::table('sfs_logs')->count() > 0, 'retention independent of current logs');
 foreach (array_reverse(glob(__DIR__.'/../database/migrations/*.php')) as $file) {
     (require $file)->down();

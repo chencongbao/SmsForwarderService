@@ -44,10 +44,6 @@
 @foreach($fields as $key=>$item)
 <label class="line"><span>{{ $item[0] }}<small>{{ $item[4] }}</small></span><span><input type="range" min="{{ $item[1] }}" max="{{ $item[2] }}" name="{{ $key }}" value="{{ $g[$key] }}"><output>{{ $g[$key] }}</output> {{ $item[3] }}</span></label>
 @endforeach
-@if($title==='消息过滤')
-<div class="line"><span>免打扰(禁用转发)时间段<small>结束时间小于开始则跨天，相等则禁用 · {{ $policy['zone'] ?? config('app.timezone','UTC') }}</small></span>
-<div class="choices"><input required aria-label="开始时间" type="time" class="form-control" name="start" value="{{ $g['start'] }}">至<input required aria-label="结束时间" type="time" class="form-control" name="end" value="{{ $g['end'] }}"><label><input type="checkbox" name="quiet_log" @checked($g['quiet_log'])> 记录日志</label></div></div>
-@endif
 </section>
 @endforeach
 <section><h3>个性设置</h3>

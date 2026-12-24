@@ -16,7 +16,17 @@ final class RuleManager
         $row = ($lock ? $q->lockForUpdate() : $q)->first();
         abort_unless($row, 503, '全局转发配置未初始化');
 
-        return ['global_revision' => (int) $row->revision] + json_decode($row->settings, true, 512, JSON_THROW_ON_ERROR);
+        $policy = ['global_revision' => (int) $row->revision] + json_decode($row->settings, true, 512, JSON_THROW_ON_ERROR);
+        // Older phones still interpret these fields. Send a neutral schedule for stored rules.
+        if (isset($policy['general'])) {
+            unset($policy['general']['start'], $policy['general']['end'], $policy['general']['quiet_log']);
+        }
+        foreach ($policy['forward'] ?? [] as $type => $rules) {
+            foreach ($rules as $index => $rule) {
+                $policy['forward'][$type][$index] = ['start'=>'00:00', 'end'=>'00:00', 'days'=>[]] + $rule;
+            }
+        }
+        return $policy;
     }
 
     // SmsForwarderService checks exact sources per device. Its rows are a projection,

@@ -82,11 +82,8 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 #sf-dialog input[role=switch]:after{content:"";position:absolute;left:2px;top:2px;width:20px;height:20px;border-radius:50%;background:#f4f4f4}
 #sf-dialog input[role=switch]:checked{background:#d6efff}
 #sf-dialog input[role=switch]:checked:after{transform:translateX(20px);background:#269edf}
-#sf-dialog #sf-selected:not(:empty),#sf-dialog #sf-logic,#sf-dialog .sf-days{margin-top:10px}
+#sf-dialog #sf-selected:not(:empty),#sf-dialog #sf-logic{margin-top:10px}
 #sf-dialog #sf-dest{flex:1}
-#sf-dialog .sf-days{justify-content:space-between;gap:6px}
-#sf-dialog .sf-days input{appearance:none;width:15px;height:15px;border:1px solid #b4c1ce;border-radius:50%;margin:0 3px 0 0}
-#sf-dialog .sf-days input:checked{border:4px solid #269edf}
 #sf-dialog #sf-result{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
 #sf-dialog footer{display:flex;flex:none;gap:10px;padding:4px 14px 14px}
 #sf-dialog footer button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;height:38px;border:0;border-radius:5px;background:#788994;color:white;font-size:16px}
@@ -232,15 +229,6 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <label class="sf-inline">启用正则替换内容<input name="use_replace" type="checkbox" role="switch"></label>
 <div id="sf-replace" class="sf-grid" hidden><input name="pattern" class="form-control" placeholder="正则表达式，不带分隔符"><input name="replacement" class="form-control" placeholder="替换内容，留空删除，支持 $1"></div>
 <label class="sf-inline">启用该条转发规则<input type="checkbox" role="switch" name="enabled" checked></label>
-<div><div class="sf-flex"><strong>免打扰(禁用转发)时间段</strong>
-<input name="start" aria-label="开始时间" type="time" value="00:00" class="form-control w-auto" required> ~ <input name="end" aria-label="结束时间" type="time" value="00:00" class="form-control w-auto" required></div>
-<div class="sf-flex sf-days">
-@foreach(['一','二','三','四','五','六','日'] as $n=>$day)
-<label><input type="checkbox" name="days" value="{{ $n+1 }}"> 周{{ $day }}</label>
-@endforeach
-</div>
-<p class="sf-note">结束早于开始表示跨天，以开始日为准。不选星期表示每天。起止相同仅限制所选整天，未选星期时不限制。</p>
-</div>
 <div id="sf-sample" hidden><strong>模拟测试 · 不保存、不发送</strong>
 <div class="sf-grid mt-1">
 <input name="source" class="form-control" placeholder="{{ $type==='notification'?'模拟应用包名':'模拟手机号' }}">
@@ -302,7 +290,7 @@ async function post(action,data){
   const reply=await res.json().catch(()=>({}));
   if(action==='channel_check' && res.ok && reply.checked){(nativeDialog?.open?nativeDialog.querySelector('[role=status]'):hook?.open?hook.querySelector('[role=status]'):find('.sf-error')).textContent='字段格式正确，未发送消息';return}
   if(!res.ok||(!reply.revision&&action!=='test')||(action==='test'&&reply.matched===undefined))throw Error(reply.message||'保存失败，请刷新页面后重试');
-  if(action==='test'){find('#sf-result').textContent=reply.matched?'已匹配\n'+reply.output:'未匹配，请检查条件、启用状态和免打扰时段';find('#sf-result').scrollIntoView({block:'nearest'})}
+  if(action==='test'){find('#sf-result').textContent=reply.matched?'已匹配\n'+reply.output:'未匹配，请检查条件和启用状态';find('#sf-result').scrollIntoView({block:'nearest'})}
   else {
    const status=action==='channel_save'?(data.enabled?'enabled':'disabled'):find('[data-status][aria-pressed=true]')?.dataset.status;
    const url=new URL(@json($returnUrl),location.href);
@@ -355,7 +343,7 @@ function edit(row={}){
  error('');find('.sf-form-error').hidden=true;form.reset();editId=row.id||null;form.querySelectorAll('details').forEach(d=>d.open=false);
  find('#sf-subtitle').textContent=editId?'编辑转发规则':'添加转发规则';
  find('#sf-sample').hidden=true;
- for(const k of ['name','provider','target','agent','slot','logic','mode','template','pattern','replacement','start','end'])if(field(k)&&row[k]!=null)field(k).value=row[k];
+ for(const k of ['name','provider','target','agent','slot','logic','mode','template','pattern','replacement'])if(field(k)&&row[k]!=null)field(k).value=row[k];
  field('enabled').checked=row.enabled!==false;
  if(!isChannel){
   const conditions=row.conditions||[];
@@ -364,13 +352,11 @@ function edit(row={}){
   find('#sf-result').textContent='';find('#sf-lines').replaceChildren();(row.conditions||[]).forEach(addLine);
   find('#sf-search').dispatchEvent(new Event('input'));selected=[...(row.channels||(base.type==='call'?['local']:[]))];renderChannels();
   field('use_template').checked=!!row.template;field('use_replace').checked=!!row.pattern;
-  form.querySelectorAll('[name=days]').forEach(e=>e.checked=(row.days||[]).includes(+e.value));
  }
  refresh();dialog.showModal();find('.sf-body').scrollTop=0;field('name').focus()
 }
 function save(test){
  const d=Object.fromEntries(new FormData(form));d.id=editId;d.enabled=field('enabled').checked;
- d.days=Array.from(form.querySelectorAll('[name=days]:checked'),e=>+e.value);
  if(!selected.length)return error('请选择发送通道并点击加入');
  d.channels=selected;d.use_template=field('use_template').checked;d.use_replace=field('use_replace').checked;
  const key=d.match_field;delete d.match_field;delete d.single_op;

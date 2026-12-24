@@ -37,8 +37,6 @@ final class ForwardRule
             'conditions.*.value' => 'required|string|max:200',
             'use_template' => 'required|boolean', 'template' => 'nullable|string|max:1024',
             'use_replace' => 'required|boolean', 'pattern' => 'nullable|string|max:200', 'replacement' => 'nullable|string|max:200',
-            'start' => 'required|date_format:H:i', 'end' => 'required|date_format:H:i',
-            'days' => 'nullable|array|max:7', 'days.*' => 'integer|between:1,7|distinct',
         ])->validate();
         $type = $a['type'];
         $error = static fn ($msg) => throw ValidationException::withMessages(['rule' => $msg]);
@@ -75,7 +73,7 @@ final class ForwardRule
             'slot' => $type === 'notification' ? -1 : (int) $a['slot'], 'mode' => $a['mode'],
             'conditions' => $conditions, 'template' => $template, 'pattern' => $pattern,
             'replacement' => $pattern !== '' ? (string) ($a['replacement'] ?? '') : '',
-            'start' => $a['start'], 'end' => $a['end'], 'days' => array_values(array_map('intval', $a['days'] ?? [])),
+            'start' => '00:00', 'end' => '00:00', 'days' => [],
         ];
     }
 
@@ -97,19 +95,6 @@ final class ForwardRule
         if (! $r['enabled'] || $r['type'] !== ($m['type'] ?? null) ||
             ($r['slot'] >= 0 && $r['slot'] !== ($m['slot'] ?? -1))) {
             return false;
-        }
-        if ($r['start'] !== $r['end'] || $r['days']) {
-            $t = (new DateTimeImmutable('@'.(int) $m['received_at']))->setTimezone(new DateTimeZone($zone));
-            $now = $t->format('H:i');
-            $overnight = $r['start'] > $r['end'];
-            $day = (int) $t->format('N');
-            if ($overnight && $now < $r['end']) {
-                $day = $day === 1 ? 7 : $day - 1;
-            }
-            $quiet = $r['start'] === $r['end'] || ($overnight ? ($now >= $r['start'] || $now < $r['end']) : ($now >= $r['start'] && $now < $r['end']));
-            if ($quiet && (! $r['days'] || in_array($day, $r['days'], true))) {
-                return false;
-            }
         }
         if ($r['mode'] === 'all') {
             return true;

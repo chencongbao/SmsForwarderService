@@ -35,7 +35,7 @@ class ServiceProvider extends \Illuminate\Support\ServiceProvider
         }
         Route::prefix('api/sms-forwarder/v1')->middleware(['api', 'throttle:60,1'])->group(function () {
             Route::post('register', [Api::class, 'register'])->middleware('throttle:6,1,sfs-register');
-            foreach (['heartbeat', 'message', 'pulse', 'logout', 'apps'] as $op) {
+            foreach (['heartbeat', 'message', 'pulse', 'logout', 'apps', 'diagnostics'] as $op) {
                 Route::post($op, [Api::class, 'signed'])->defaults('operation', $op);
             }
         });
