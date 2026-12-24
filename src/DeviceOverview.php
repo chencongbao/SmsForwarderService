@@ -15,7 +15,11 @@ final class DeviceOverview
         $type = $request->query('type', 'sms');
         $id = $request->query('device');
         $device = null;
-        $devices = DB::table('sfs_devices')->select('id', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version', 'sims', 'device_profile');
+        $devices = DB::table('sfs_devices')->select('id', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version', 'sims', 'device_profile', 'fingerprint', 'owner_name');
+        $ownerColumn = config('sms-forwarder.owner_column');
+        if ($ownerColumn) {
+            $devices->addSelect($ownerColumn.' as bound_owner');
+        }
         if ($request->has('edit')) {
             $edit = $request->query('edit');
             abort_unless(is_string($edit) && Str::isUuid($edit), 404);

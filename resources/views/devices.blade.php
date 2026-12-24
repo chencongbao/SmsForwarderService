@@ -19,13 +19,17 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 <div id="sf-devices" class="card"><div class="card-body">
 @if(!$device)
 <div class="table-responsive"><table class="table table-hover">
-<thead><tr><th>设备</th><th>SIM 卡 / 备注</th><th>状态</th><th>电量</th><th>网络</th><th>版本</th><th>最近同步</th><th>操作</th></tr></thead>
+<thead><tr><th>设备</th><th>所属金主</th><th>设备唯一标识</th><th>SIM 卡 / 备注</th><th>状态</th><th>电量</th><th>网络</th><th>版本</th><th>最近同步</th><th>操作</th></tr></thead>
 <tbody>
 @forelse($rows as $item)
 @php($detail = $url(['device'=>$item->id]))
 @php($profile = \Chencongbao\SmsForwarderService\DeviceProfile::read($item))
 @php($carriers = array_column(json_decode($item->sims ?: '[]', true), 'carrier', 'slot'))
 <tr><td><a href="{{ $detail }}">{{ $item->name }}</a><br><small>{{ $profile['model'] ?? '' }}</small></td>
+<td>{{ $item->owner_name ?: (isset($item->bound_owner) ? '金主 #'.$item->bound_owner : '未绑定') }}
+@if($item->owner_name && isset($item->bound_owner))<br><small>#{{ $item->bound_owner }}</small>@endif
+</td>
+<td><code>{{ $item->fingerprint ? strtoupper(substr($item->fingerprint, 0, 16)) : (isset($item->bound_owner) ? '待重新登录' : '—') }}</code></td>
 <td style="min-width:220px;max-width:340px;white-space:normal;overflow-wrap:anywhere">
 @foreach([0,1] as $i)
 @php($slot = $profile['slots'][$i] ?? [])
@@ -45,7 +49,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 <td>@if($item->status==='active')<button type="button" class="btn btn-link sf-detail p-0 mr-2" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑</button>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></td></tr>
 @empty
-<tr><td class="sf-empty" colspan="8">暂无设备</td></tr>
+<tr><td class="sf-empty" colspan="10">暂无设备</td></tr>
 @endforelse
 </tbody></table></div>
 @include('sfs::device-dialog')

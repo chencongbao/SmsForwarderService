@@ -220,6 +220,7 @@ foreach (Install::PAGES as $page => $name) {
     $qr = null;
     check(str_contains(view('sfs::dashboard', compact('page', 'devices', 'rows', 'settings', 'preferences', 'url', 'qr'))->render(), $name), 'view '.$page);
 }
+require __DIR__.'/device-switch.php';
 DB::table('sfs_messages')->update(['created_at' => now()->subDays(31)]);
 (new Maintain)->handle();
 check(DB::table('sfs_messages')->count() === 0 && DB::table('sfs_logs')->count() > 0, 'retention independent of current logs');
