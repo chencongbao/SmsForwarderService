@@ -12,19 +12,27 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices nav [aria-current]{color:#5063ad;border-bottom:2px solid;font-weight:600}
 #sf-devices,#sf-devices>.card-body{min-width:0;width:100%;box-sizing:border-box}
 #sf-devices .sf-list{display:block;width:100%;max-width:100%;overflow-x:auto}
-#sf-devices .sf-list table{width:100%;min-width:1080px;table-layout:fixed;border-collapse:collapse}
-#sf-devices .sf-list :is(td,th){box-sizing:border-box;padding:12px 9px;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
-#sf-devices .sf-list th{white-space:nowrap}
-#sf-devices .sf-list th:nth-child(2){width:92px}
-#sf-devices .sf-list th:nth-child(3){width:96px}
-#sf-devices .sf-list th:nth-child(4){width:64px}
-#sf-devices .sf-list th:nth-child(5){width:82px}
+#sf-devices .sf-list table{width:100%;min-width:1230px;table-layout:fixed;border-collapse:collapse}
+#sf-devices .sf-list :is(td,th){box-sizing:border-box;border:1px solid #dfe6ef;padding:10px 8px;text-align:center;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+#sf-devices .sf-list :is(th,td):first-child:not([colspan]){text-align:left;padding-left:15px}
+#sf-devices .sf-list th{white-space:nowrap;font-weight:600}
+#sf-devices .sf-list th:nth-child(2){width:10%}
+#sf-devices .sf-list th:nth-child(3){width:7%}
+#sf-devices .sf-list th:nth-child(4){width:10%}
+#sf-devices .sf-list th:nth-child(5){width:8%}
 #sf-devices .sf-list th:nth-child(6){width:15%}
-#sf-devices .sf-list th:nth-child(7){width:166px}
-#sf-devices .sf-list th:last-child{width:216px}
+#sf-devices .sf-list th:nth-child(7){width:14%}
+#sf-devices .sf-list th:last-child{width:256px}
+#sf-devices .sf-list tbody tr[data-device-id]:is(:hover,:focus-within) td{background:#f2f7ff}
 #sf-devices .sf-list td :is(a,small){white-space:normal;overflow-wrap:anywhere}
-#sf-devices .sf-list button.sf-detail{padding:0!important;margin:0 12px 0 0!important;min-width:0;background:none;border:0;box-shadow:none}
-#sf-devices .sf-list td .sf-detail{white-space:nowrap;font-size:14px;vertical-align:middle}
+#sf-devices .sf-actions-row{display:flex;align-items:center;justify-content:center;gap:6px}
+#sf-devices .sf-list td .sf-detail{white-space:nowrap;font:inherit;font-size:13px;line-height:1;cursor:pointer;background:white;border:1px solid #d4dff0;border-radius:5px;padding:0 8px;height:30px;box-sizing:border-box;text-decoration:none}
+#sf-devices .sf-list td .sf-detail:is(:hover,:focus-visible){border-color:#7289cf;background:#edf2ff;color:#314a9b}
+#sf-devices .sf-charge{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-variant-numeric:tabular-nums}
+#sf-devices .sf-charge i{display:block;width:54px;height:6px;background:#e6ebf2;border-radius:4px;overflow:hidden}
+#sf-devices .sf-charge i:before{content:"";display:block;width:var(--level);height:100%;border-radius:inherit;background:#21a47c}
+#sf-devices .sf-charge.low i:before{background:#db4a51}
+#sf-devices .sf-charge.low{color:#b62b35}
 #sf-devices table{margin:0;font-size:14px}
 #sf-devices td,#sf-devices th{padding:14px;vertical-align:middle;white-space:nowrap}
 #sf-devices td.sf-text{min-width:180px;max-width:580px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -85,10 +93,17 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 </td>
 @php($presence = \Chencongbao\SmsForwarderService\Presence::label($item))
 <td><span data-state="{{ $presence }}">{{ $presence }}</span></td>
-<td>{{ $item->battery===null?'—':$item->battery.'%' }}</td><td>{{ $item->network==='MOBILE'?'移动网络':($item->network==='WIFI'?'Wi-Fi':($item->network ?: '—')) }}</td>
+<td>
+@if($item->battery===null)
+—
+@else
+@php($level = max(0,min(100,(int)$item->battery)))
+<span class="sf-charge {{ $level<=20?'low':'' }}"><i aria-hidden="true" style="--level:{{ $level }}%"></i>{{ $level }}%</span>
+@endif
+</td><td>{{ $item->network==='MOBILE'?'移动网络':($item->network==='WIFI'?'Wi-Fi':($item->network ?: '—')) }}</td>
 <td>{{ $item->version ?: '—' }}</td><td data-last>{{ $item->last_seen ?: '等待同步' }}</td>
-<td>@if($item->status==='active')<button type="button" class="btn btn-link sf-detail p-0 mr-2" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑</button><button type="button" class="btn btn-link sf-detail mr-2" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+<td><div class="sf-actions-row">@if($item->status==='active')<button type="button" class="sf-detail" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑</button><button type="button" class="sf-detail" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
 @if($item->status==='active' && (!empty($profile['slots'][0]['pending']) || !empty($profile['slots'][1]['pending'])))
 <small class="d-block text-warning">新号码待确认</small>
 @endif
