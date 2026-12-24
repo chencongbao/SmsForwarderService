@@ -36,3 +36,8 @@ check(callApi('pulse', [])->status() === 401 && callApi('heartbeat', ['accepted'
 (new Maintain)->handle();
 check($countAlert('offline') === 2, 'logout never raises outage alert');
 Carbon::setTestNow();
+
+foreach (['offline','recovered','logout'] as $kind) {
+    check(DB::table('sfs_run_logs')->where('device_id',$id)->where('kind',$kind)->exists(),'run event '.$kind);
+}
+check(callApi('runlog',$runBatch)->status()===401,'no run log after logout');

@@ -42,6 +42,10 @@ class Dashboard
                 ->header('Cache-Control', 'private, no-store');
         }
 
+        if ($page === 'versions') {
+            return response($content->header(Install::PAGES[$page])->body(Versions::render())->render())
+                ->header('Cache-Control','private, no-store');
+        }
         if ($page === 'enhanced') {
             return redirect(admin_url('sms-forwarder/general').'#sf-enhanced');
         }
@@ -88,6 +92,14 @@ class Dashboard
     {
         $this->guard($page);
         abort_unless(hash_equals($r->session()->token(), (string) $r->input('_token')), 419);
+        if ($page === 'versions') {
+            try {
+                Versions::save($r->all(), (int) Admin::user()->getKey());
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                return redirect()->route('sfs.show',['page'=>$page])->with('sf_version_error',$e->validator->errors()->first());
+            }
+            return redirect()->route('sfs.show',['page'=>$page])->with('sf_version_saved',true);
+        }
         if ($page === 'devices' && $r->input('action') === 'apps') {
             DeviceApps::save($r->all(), (int) Admin::user()->getKey());
             return response()->json(['saved'=>true]);

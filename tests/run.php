@@ -38,7 +38,7 @@ check(! Schema::hasTable('users') && ! Schema::hasTable('sms_payment_results'), 
 check(Schema::hasColumn('sfs_devices', 'owner_id'), 'generic device owner column');
 check(DB::table('sms_forwarding_config')->count() === 1, 'install is idempotent');
 $nodes = Install::helperNodes(1);
-check(count($nodes) === 5 && $nodes[0]['parent_id'] === 1 && count(array_filter($nodes, fn ($n) => $n['parent_id'] === $nodes[0]['id'])) === 4, 'developer tools menu tree');
+check(count($nodes) === 6 && $nodes[0]['parent_id'] === 1 && count(array_filter($nodes, fn ($n) => $n['parent_id'] === $nodes[0]['id'])) === 5, 'developer tools menu tree');
 $events = [];
 foreach ([Events\DeviceOnline::class, Events\DeviceOffline::class, Events\SmsReceived::class, Events\NotificationReceived::class] as $event) {
     Event::listen($event, function ($e) use (&$events) {
@@ -165,6 +165,7 @@ $beat['accepted'] = 3;
 callApi('heartbeat', $beat);
 require __DIR__.'/diagnostics.php';
 require __DIR__.'/runtime.php';
+require __DIR__.'/versions.php';
 require __DIR__.'/runlog.php';
 check(callApi('message', array_replace($msg, ['source' => '10002']))->status() === 403, 'reject unlisted source');
 check(callApi('message', $msg)->getData()->duplicate === false && callApi('message', $msg)->getData()->duplicate === true, 'message idempotency');
@@ -195,6 +196,10 @@ $reg['id'] = (string) Str::uuid();
 check(callApi('register', $reg)->status() === 403, 'single use token');
 $app['router']->getRoutes()->refreshNameLookups();
 foreach (Install::PAGES as $page => $name) {
+    if ($page === 'versions') {
+        check(str_contains(\Chencongbao\SmsForwarderService\Versions::render(),'同步版本'),'versions menu');
+        continue;
+    }
     if ($page === 'enhanced') {
         check(str_contains(view('sfs::enhanced', ['policy'=>[]])->render(), '额外消除应用通知'), 'view enhanced');
         continue;
