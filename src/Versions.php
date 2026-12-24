@@ -181,19 +181,36 @@ final class Versions
         return ['update'=>$release];
     }
 
+    public static function label(?string $version, ?int $build = null): string
+    {
+        $name = preg_replace('/-managed[0-9]+$/D', '', trim($version ?? ''));
+        if (preg_match('/^(.+) \(([1-9][0-9]{0,9})\)$/D', $name, $parts)) {
+            $name = $parts[1];
+            $build ??= (int)$parts[2];
+        }
+        $name = preg_replace('/^(\d+\.\d+\.\d+)\.\d{6}$/D', '$1', $name);
+        if ($name === '') return '版本未上报';
+        return $name.($build ? " ($build)" : '（构建号未上报）');
+    }
+
     public static function render(): string
     {
         $row = DB::table('sfs_settings')->where('id',1)->first();
         $catalog = self::settings($row);
         $origins = self::origins();
         $counts = [];
+        $unknown = 0;
+        foreach ($catalog['latest'] ?? [] as $abi=>$release) {
+            $catalog['latest'][$abi]['label'] = self::label($release['version'], $release['build']);
+        }
         $devices = DB::table('sfs_devices')->where('status','active')
             ->whereNotNull('secret')->selectRaw('version, count(*) as total')->groupBy('version')->get();
         foreach ($devices as $device) {
-            $version = preg_replace('/-managed[0-9]+$/','',$device->version ?: '未知');
+            $version = self::label($device->version);
+            if (!preg_match('/ \([1-9][0-9]{0,9}\)$/D', $version)) $unknown += $device->total;
             $counts[$version] = ($counts[$version] ?? 0) + $device->total;
         }
         arsort($counts);
-        return view('sfs::versions',compact('row','catalog','counts','origins'))->render();
+        return view('sfs::versions',compact('row','catalog','counts','unknown','origins'))->render();
     }
 }

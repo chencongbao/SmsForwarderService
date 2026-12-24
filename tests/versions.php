@@ -44,6 +44,10 @@ Http::fake([
 $checkUpdate = ['package'=>Versions::PACKAGE,'build'=>300056];
 $offer = fn()=>Versions::check($id,$checkUpdate)['update'];
 Versions::scheduledSync();
+check(Versions::label('3.5.12.261224-managed5')==='3.5.12（构建号未上报）','legacy version without build');
+check(Versions::label('3.5.12 (300067)-managed5')==='3.5.12 (300067)','heartbeat build label');
+check(Versions::label('3.5.12.261224',300067)==='3.5.12 (300067)','distribution build label');
+check(str_contains(Versions::render(),'3.5.2 (300057)'),'release label in admin');
 check(callApi('update',$checkUpdate,bad:true)->status()===401,'signed update');
 check(callApi('update',$checkUpdate)->getData()->update->id==='rel_demo','scheduled sync offers highest public release');
 check(str_contains(Versions::render(),'&lt;script&gt;demo'),'escaped release notes');

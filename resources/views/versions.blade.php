@@ -49,7 +49,7 @@
 <h3>最新正式版</h3>
 @forelse($catalog['latest'] ?? [] as $release)
 <div class="sv-entry">
-<strong>{{ $release['version'] }}</strong> · {{ $release['abi'] }} · 构建号 {{ $release['build'] }}
+<strong>{{ $release['label'] }}</strong> · {{ $release['abi'] }}
 <small style="white-space:pre-wrap">{{ $release['notes'] }}</small>
 </div>
 @empty
@@ -58,12 +58,16 @@
 </section>
 <section>
 @php($total = array_sum($counts))
-@php($versions = array_column($catalog['latest'] ?? [],'version'))
+@php($versions = array_column($catalog['latest'] ?? [],'label'))
+@php($known = $total - $unknown)
 <h3>设备版本分布 · {{ $total }} 台</h3>
-@if($total && $versions)
+@if($unknown)
+<small>{{ $unknown }} 台设备未上报构建号，暂不计入覆盖率。</small>
+@endif
+@if($known && $versions)
 @php($current = array_sum(array_intersect_key($counts,array_flip($versions))))
-<small>最新版本覆盖率 {{ round(100*$current/$total,1) }}% · {{ $current }} / {{ $total }} 台，按设备最近上报的版本名称统计</small>
-<progress value="{{ $current }}" max="{{ $total }}"></progress>
+<small>最新版本覆盖率 {{ round(100*$current/$known,1) }}% · {{ $current }} / {{ $known }} 台，按版本号和构建号统计</small>
+<progress value="{{ $current }}" max="{{ $known }}"></progress>
 @endif
 @forelse($counts as $version=>$count)
 <div class="sv-entry sv-line"><span>{{ $version }}</span><strong>{{ $count }} 台</strong></div>

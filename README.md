@@ -53,6 +53,6 @@ POST /api/sms-forwarder/v1/{register,heartbeat,pulse,logout,message,apps,diagnos
 
 ### Android 版本管理
 
-分发平台公开产品 luckypay-forwarder 后，后台按包名、架构和构建号选择各架构最新的 release 包。后台只提供可选更新，用户自行下载并确认安装。设备覆盖率按已登录设备最近上报的版本名称统计，不能作为安装回执。
+分发平台公开产品 luckypay-forwarder 后，后台按包名、架构和构建号选择各架构最新的 release 包。后台只提供可选更新，用户自行下载并确认安装。设备覆盖率按已登录设备最近上报的版本号和构建号统计，未上报构建号的设备单独列出，不计入分母。
 
 Laravel 调度器每五分钟运行一次 `php artisan sms-forwarder:versions`。未启用 Laravel 调度器的站点可单独定时执行这条命令，启用全站调度后应移除单独任务。首次部署可手动执行一次或在后台刷新版本。旧配置已暂停时先检查监控页，再按需恢复。暂停不影响同步，接口异常时暂不提供更新，成功后自动恢复到原有开关状态。

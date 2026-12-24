@@ -41,7 +41,7 @@
 SIM {{ $sim['slot']+1 }} · {{ $sim['carrier']??'未知运营商' }}<br>
 @empty 暂无卡槽信息 @endforelse
 @elseif($page==='devices')
-<p>电量 {{ $row->battery===null?'—':$row->battery.'%' }} · {{ $row->network??'—' }} · 版本 {{ $row->version??'—' }} · 心跳 {{ $row->last_seen??'—' }}</p>
+<p>电量 {{ $row->battery===null?'—':$row->battery.'%' }} · {{ $row->network??'—' }} · 版本 {{ \Chencongbao\SmsForwarderService\Versions::label($row->version) }} · 心跳 {{ $row->last_seen??'—' }}</p>
 @if($row->status!=='revoked')
 <form method="post" action="{{ route('sfs.save',$page) }}">@csrf
 <input type="hidden" name="id" value="{{ $row->id }}">

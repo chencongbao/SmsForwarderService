@@ -23,7 +23,7 @@
 <span class="sf-charge {{ $level<=20?'low':'' }}"><i aria-hidden="true" style="--level:{{ $level }}%"></i>{{ $level }}%</span>
 @endif
 </td><td>{{ $item->network==='MOBILE'?'移动网络':($item->network==='WIFI'?'Wi-Fi':($item->network ?: '—')) }}</td>
-<td>{{ $item->version ?: '—' }}</td><td data-last>{{ $item->last_seen ?: '等待同步' }}</td>
+<td>{{ \Chencongbao\SmsForwarderService\Versions::label($item->version) }}</td><td data-last>{{ $item->last_seen ?: '等待同步' }}</td>
 <td><div class="sf-actions-row">
 @if($item->status==='active' && $approval==='pending')
 <form method="post" action="{{ $url([]) }}" data-device="{{ $item->name }}" data-owner="{{ $item->owner_name ?: ($item->bound_owner ?? '未绑定') }}">
