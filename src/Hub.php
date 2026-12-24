@@ -92,6 +92,8 @@ class Hub
                 $a = self::validate($data, ['battery' => 'nullable|integer|min:0|max:100', 'network' => 'nullable|string|max:32', 'version' => 'nullable|string|max:64', 'sims' => 'sometimes|array|max:4', 'sims.*' => 'array:slot,carrier', 'sims.*.slot' => 'required|integer|between:0,3', 'sims.*.carrier' => 'nullable|string|max:64', 'accepted' => 'required|integer|min:0']);
                 $a['sims'] = json_encode($a['sims'] ?? []);
                 $config = Forwarding::heartbeat($d, $data, $policy, $rules);
+                $a += DeviceProfile::sync($d, $data);
+                $config['device_profile'] = true;
                 $a['accepted'] = $config['enabled'] && (int) $a['accepted'] === (int) $d->revision ? $d->revision : 0;
                 DB::table('sfs_devices')->where('id', $id)->update($a + ['last_seen' => now(), 'online' => true, 'updated_at' => now()]);
                 if (! $d->online) {

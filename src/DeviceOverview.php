@@ -15,7 +15,16 @@ final class DeviceOverview
         $type = $request->query('type', 'sms');
         $id = $request->query('device');
         $device = null;
-        $devices = DB::table('sfs_devices')->select('id', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version');
+        $devices = DB::table('sfs_devices')->select('id', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version', 'sims', 'device_profile');
+        if ($request->has('edit')) {
+            $edit = $request->query('edit');
+            abort_unless(is_string($edit) && Str::isUuid($edit), 404);
+            $device = $devices->where('id', $edit)->where('status', 'active')->first();
+            abort_unless($device, 404);
+            $profile = DeviceProfile::read($device);
+            $carriers = array_column(json_decode($device->sims ?: '[]', true), 'carrier', 'slot');
+            return view('sfs::device-edit', compact('device', 'profile', 'carriers'))->render();
+        }
         if ($id === null) {
             $rows = $devices->orderByDesc('last_seen')->orderByDesc('id')->simplePaginate(30);
         } else {

@@ -129,7 +129,7 @@ class Dashboard
 
             return response($this->render($content, $page, base64_encode($svg))->render())->header('Cache-Control', 'private, no-store');
         } else {
-            self::change($page, $r->only('id', 'action', 'code', 'sms', 'notification', 'enabled', 'name'), $actor);
+            self::change($page, $r->only('id', 'action', 'code', 'sms', 'notification', 'enabled', 'name', 'slots', 'stamp'), $actor);
         }
 
         return redirect()->route('sfs.show', ['page' => $page]);
@@ -149,7 +149,10 @@ class Dashboard
             $d = (clone $q)->lockForUpdate()->first();
             abort_unless($d && $d->status !== 'revoked', 404);
             $action = $a['action'] ?? '';
-            if ($page === 'devices' && $action === 'approve') {
+            if ($page === 'devices' && $action === 'edit') {
+                abort_unless($d->status === 'active', 403);
+                $q->update(DeviceProfile::edit($d, $a) + ['updated_at' => now()]);
+            } elseif ($page === 'devices' && $action === 'approve') {
                 abort_unless($d->status === 'pending' && hash_equals(Hub::code($d->id, Crypt::decryptString($d->secret)), strtoupper(trim($a['code'] ?? ''))), 422, '配对码不正确');
                 $q->update(['status' => 'active', 'updated_at' => now()]);
             } elseif ($page === 'devices' && $action === 'revoke') {

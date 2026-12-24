@@ -1,6 +1,8 @@
 <?php
 
 use Chencongbao\SmsForwarderService\Dashboard;
+use Chencongbao\SmsForwarderService\DeviceProfile;
+use Chencongbao\SmsForwarderService\DeviceOverview;
 use Chencongbao\SmsForwarderService\Events;
 use Chencongbao\SmsForwarderService\Hub;
 use Chencongbao\SmsForwarderService\Install;
@@ -82,6 +84,27 @@ Dashboard::change('config', ['id' => $id, 'enabled' => 1, 'name' => 'demo'], 'ad
 $beat = ['accepted' => 0, 'battery' => 87, 'network' => 'wifi', 'sims' => [['slot' => 0, 'carrier' => 'demo']]];
 $config = callApi('heartbeat', $beat)->getData();
 check($config->revision === 3 && count($config->rules) === 2 && $config->enabled, 'sync exact rules');
+$profileBeat = $beat + ['model' => 'Phone X', 'cards' => [['slot'=>0, 'subscription'=>12, 'phone'=>'9812345678']]];
+check($config->device_profile && callApi('heartbeat', $profileBeat)->status() === 200, 'SIM profile support');
+$current = fn () => DB::table('sfs_devices')->where('id', $id)->first();
+$edit = ['id'=>$id, 'action'=>'edit', 'name'=>'Counter 1', 'stamp'=>DeviceProfile::stamp($current()),
+    'slots'=>[['manual'=>'9800001234','note'=>'Main'], ['note'=>'Spare']]];
+Dashboard::change('devices', $edit, 'admin');
+callApi('heartbeat', $profileBeat);
+$list = DeviceOverview::render(Request::create('/devices'));
+check(str_contains($list, 'Counter 1') && str_contains($list, '98****1234') && str_contains($list, 'Main') &&
+    !str_contains($list, '9800001234') && !str_contains($current()->device_profile, '9812345678'), 'masked SIM profile persists');
+check(str_contains(DeviceOverview::render(Request::create('/devices', 'GET', ['edit'=>$id])), 'Spare'), 'edit both SIM slots');
+$profileBeat['cards'][0]['subscription'] = 14;
+callApi('heartbeat', $profileBeat);
+$slot = DeviceProfile::read($current())['slots'][0];
+check($slot['changed'] && !isset($slot['manual'], $slot['note']) && $current()->revision == 3, 'SIM swap isolates previous notes without changing rules');
+try {
+    Dashboard::change('devices', $edit, 'admin');
+    check(false, 'stale edit');
+} catch (HttpExceptionInterface $e) {
+    check($e->getStatusCode() === 409, 'reject stale edit');
+}
 $msg = ['message_id' => (string) Str::uuid(), 'source' => '10001', 'content' => '测试 + 42', 'type' => 'sms', 'received_at' => time(), 'revision' => 3];
 check(callApi('message', $msg)->status() === 403, 'phone confirmation required');
 $beat['accepted'] = 3;

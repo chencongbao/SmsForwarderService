@@ -19,18 +19,32 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 <div id="sf-devices" class="card"><div class="card-body">
 @if(!$device)
 <div class="table-responsive"><table class="table table-hover">
-<thead><tr><th>设备</th><th>状态</th><th>电量</th><th>网络</th><th>版本</th><th>最近同步</th><th>操作</th></tr></thead>
+<thead><tr><th>设备</th><th>SIM 卡 / 备注</th><th>状态</th><th>电量</th><th>网络</th><th>版本</th><th>最近同步</th><th>操作</th></tr></thead>
 <tbody>
 @forelse($rows as $item)
 @php($detail = $url(['device'=>$item->id]))
-<tr><td><a href="{{ $detail }}">{{ $item->name }}</a></td>
+@php($profile = \Chencongbao\SmsForwarderService\DeviceProfile::read($item))
+@php($carriers = array_column(json_decode($item->sims ?: '[]', true), 'carrier', 'slot'))
+<tr><td><a href="{{ $detail }}">{{ $item->name }}</a><br><small>{{ $profile['model'] ?? '' }}</small></td>
+<td style="min-width:220px;max-width:340px;white-space:normal;overflow-wrap:anywhere">
+@foreach([0,1] as $i)
+@php($slot = $profile['slots'][$i] ?? [])
+<div>SIM{{ $i+1 }} · {{ $carriers[$i] ?? '—' }} · {{ \Chencongbao\SmsForwarderService\DeviceProfile::masked($slot) }}
+@if(!empty($slot['changed']))
+<strong class="text-warning">卡槽变化，请核对</strong>
+@elseif(!empty($slot['note']))
+· {{ $slot['note'] }}
+@endif
+</div>
+@endforeach
+</td>
 <td>{{ $item->status==='active' ? ($item->online?'在线':'离线') : ($item->status==='pending'?'待确认':'已撤销') }}</td>
 <td>{{ $item->battery===null?'—':$item->battery.'%' }}</td><td>{{ $item->network ?: '—' }}</td>
 <td>{{ $item->version ?: '—' }}</td><td>{{ $item->last_seen ?: '等待同步' }}</td>
-<td><a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
+<td>@if($item->status==='active')<a class="sf-detail mr-2" href="{{ $url(['edit'=>$item->id]) }}">编辑</a>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></td></tr>
 @empty
-<tr><td class="sf-empty" colspan="7">暂无设备</td></tr>
+<tr><td class="sf-empty" colspan="8">暂无设备</td></tr>
 @endforelse
 </tbody></table></div>
 @else
