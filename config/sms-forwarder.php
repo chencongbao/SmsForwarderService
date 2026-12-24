@@ -2,6 +2,8 @@
 
 return [
     'url' => env('SMS_FORWARDER_URL', env('APP_URL')),
+    // Comma-separated, operator-verified distribution hostnames, without schemes or paths.
+    'distribution_hosts' => explode(',', env('SMS_FORWARDER_DISTRIBUTION_HOSTS', 'apps.phelotto.com')),
     'menu_in_helpers' => false,
     'owner_column' => 'owner_id',
     'heartbeat_seconds' => 60,

@@ -18,13 +18,19 @@
 @if(session('sf_version_saved'))<div class="alert alert-success">版本配置已更新</div>@endif
 <section>
 <h3>LUCKYPAY · Android</h3>
-<div class="sv-line"><strong>app.phelotto.com</strong><code>com.luckypay.forwarder</code></div>
-<small>先在分发平台创建产品，上传正式签名的 APK 并公开 Android 版本。同步只读取版本列表。</small>
+<div class="sv-line"><code>com.luckypay.forwarder</code></div>
+<small>同步只读取版本列表。切换域名前请暂停发布，重新同步后再发布。</small>
 <form method="post" action="{{ admin_url('sms-forwarder/versions') }}" class="sv-line">
 @csrf
 <input type="hidden" name="revision" value="{{ $row->version_revision }}">
 <input type="hidden" name="action" value="sync">
-<input class="form-control" aria-label="产品标识或分享链接" name="product" required maxlength="500" value="{{ $catalog['key'] ?? '' }}" placeholder="产品标识或分享链接，例如 luckypay-forwarder">
+<label>分发域名
+<select class="form-control" name="origin" required>
+@foreach($origins as $origin)
+<option value="{{ $origin }}" @selected($origin===session('sf_version_origin', $catalog['origin'] ?? ''))>{{ $origin }}</option>
+@endforeach
+</select></label>
+<input class="form-control" aria-label="产品标识或分享链接" name="product" required maxlength="500" value="{{ session('sf_version_product') ?? $catalog['key'] ?? \Chencongbao\SmsForwarderService\Versions::PRODUCT }}" placeholder="产品标识或分享链接，例如 luckypay-forwarder">
 <button class="btn btn-primary" type="submit">同步版本</button>
 </form>
 <small>{{ $catalog ? $catalog['name'].' · 最近同步 '.$catalog['at'] : '待关联产品' }}</small>
@@ -42,6 +48,7 @@
 <button class="btn btn-outline-danger" name="action" value="pause">暂停发布</button>
 </form>
 </div>
+<small>{{ $offer['release']['download_url'] ?? '旧版本缺少下载地址，请暂停后重新同步并发布' }}</small>
 <small>{{ $offer['at'] }} · 暂停后不再提示此版本，已安装的设备不受影响。</small>
 @else
 <span>未发布</span><small>手机暂时不会收到新版本提示。</small>
@@ -58,6 +65,7 @@
 <label class="sv-release">
 <input required type="radio" name="release" value="{{ $release['id'] }}" @checked($release['id']===($offer['release']['id'] ?? null))>
 <strong>{{ $release['version'] }}</strong> · {{ $release['abi'] }} · 构建号 {{ $release['build'] }} {{ $release['channel'] }}
+<small class="sv-notes">{{ $release['download_url'] ?? '请重新同步获取下载地址' }}</small>
 <small class="sv-notes">{{ $release['notes'] ?: '暂无更新说明' }}</small>
 </label>
 @endforeach

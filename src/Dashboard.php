@@ -96,7 +96,9 @@ class Dashboard
             try {
                 Versions::save($r->all(), (int) Admin::user()->getKey());
             } catch (\Illuminate\Validation\ValidationException $e) {
-                return redirect()->route('sfs.show',['page'=>$page])->with('sf_version_error',$e->validator->errors()->first());
+                return redirect()->route('sfs.show',['page'=>$page])->with('sf_version_error',$e->validator->errors()->first())
+                    ->with('sf_version_origin',$r->input('origin'))
+                    ->with('sf_version_product',is_string($r->input('product')) ? mb_substr($r->input('product'),0,500) : null);
             }
             return redirect()->route('sfs.show',['page'=>$page])->with('sf_version_saved',true);
         }
