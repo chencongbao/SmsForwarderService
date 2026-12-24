@@ -4,13 +4,14 @@
     if (!root || root.dataset.monitor) return;
     root.dataset.monitor = '1';
     const alerts = root.querySelector('[data-alerts]');
-    const rows = [...root.querySelectorAll('[data-device-id]')];
+    const body = root.querySelector('.sf-list tbody');
+    const pager = root.querySelector('[data-list-pager]');
     const url = new URL(alerts.dataset.url, location.href);
-    rows.forEach(row => url.searchParams.append('ids[]',row.dataset.deviceId));
-    const filters = [...root.querySelectorAll('[data-filter]')];
+    const filters = [...root.querySelectorAll('.sf-filters [data-filter]')];
     const reload = root.querySelector('[data-reload]');
     let timer, active = '全部';
     function render() {
+        const rows = body.querySelectorAll('[data-device-id]');
         let shown = 0;
         const counts = {全部:rows.length};
         for (const row of rows) {
@@ -29,33 +30,45 @@
     }
     filters.forEach(button => button.onclick = () => { active = button.dataset.filter; render(); });
     render();
-    reload.onclick = refresh;
-    async function refresh() {
+    reload.onclick = () => refresh(true);
+    let lastRows, queued = false;
+    root.addEventListener('sf-list-refresh', () => {
+        if (reload.disabled) queued = true;
+        else refresh();
+    });
+    async function refresh(manual = false) {
         if (!root.isConnected || reload.disabled) return;
         clearTimeout(timer);
         reload.disabled = true;
-        reload.textContent = '刷新中…';
+        if (manual) reload.textContent = '刷新中…';
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 15000);
         try {
             if (document.hidden) return;
-            const response = await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
+            const response = await fetch(url,{headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});
             if (!response.ok) throw new Error();
             const data = await response.json();
-            if (!data.states || typeof data.html !== 'string') throw new Error();
-            for (const row of rows) {
-                const device = data.states[row.dataset.deviceId];
-                if (!device) continue;
-                const badge = row.querySelector('[data-state]');
-                badge.textContent = badge.dataset.state = device.label;
-                row.querySelector('[data-last]').textContent = device.last || '等待同步';
+            if (!root.isConnected) return;
+            if (typeof data.rows !== 'string' || !data.rows.includes('data-no-match') ||
+                typeof data.pager !== 'string' || typeof data.alerts !== 'string') throw new Error();
+            if (data.rows !== lastRows) {
+                const scroller = body.closest('.sf-list');
+                const left = scroller.scrollLeft;
+                body.innerHTML = data.rows;
+                scroller.scrollLeft = left;
+                lastRows = data.rows;
             }
-            if (alerts.innerHTML !== data.html) alerts.innerHTML = data.html;
+            if (pager.innerHTML !== data.pager) pager.innerHTML = data.pager;
+            if (alerts.innerHTML !== data.alerts) alerts.innerHTML = data.alerts;
             render();
             root.querySelector('[data-refresh]').textContent = new Date().toLocaleTimeString('zh-CN') + ' 已更新 · 每 30 秒刷新';
         } catch {
             root.querySelector('[data-refresh]').textContent = '刷新失败，显示上次结果';
         } finally {
+            clearTimeout(timeout);
             reload.disabled = false;
-            reload.textContent = '刷新状态';
+            reload.textContent = '刷新列表';
+            if (queued) { queued = false; refresh(); return; }
             if (root.isConnected) timer = setTimeout(refresh,30000);
         }
     }

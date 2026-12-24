@@ -92,6 +92,11 @@ $edit = ['id'=>$id, 'action'=>'edit', 'name'=>'Counter 1', 'stamp'=>DeviceProfil
 Dashboard::change('devices', $edit, 'admin');
 callApi('heartbeat', $profileBeat);
 $list = DeviceOverview::render(Request::create('/devices'));
+$snapshot = DeviceOverview::render(Request::create('/devices','GET',['page'=>1]), true);
+check(str_contains($snapshot['rows'], 'data-device-id') && str_contains($list, $snapshot['rows'])
+    && !str_contains($snapshot['rows'], '<script') && isset($snapshot['alerts'], $snapshot['pager']), 'device list refresh fragments');
+$second = DeviceOverview::render(Request::create('/devices','GET',['page'=>2]), true);
+check(str_contains($second['pager'], '上一页') && str_contains($second['rows'], '暂无设备'), 'refresh respects page');
 check(substr_count($list, '<th>') === 8 && !str_contains($list, '设备唯一标识') && !str_contains($list, 'SIM 卡 / 备注'), 'eight device columns');
 check(str_contains($list, '<dialog id="sf-edit"') && str_contains($list, 'data-edit-url='), 'device edit dialog');
 check(str_contains($list, 'Counter 1') && !str_contains($list, '98****1234') && !str_contains($list, 'Main') &&

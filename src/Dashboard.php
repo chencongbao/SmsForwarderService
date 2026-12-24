@@ -32,6 +32,11 @@ class Dashboard
             $a = Hub::validate(request()->query(), ['apps'=>'required|uuid']);
             return response()->json(['html'=>DeviceApps::render($a['apps'])])->header('Cache-Control','private, no-store');
         }
+        if ($page === 'devices' && request()->has('list_refresh') && request()->expectsJson()) {
+            Hub::validate(request()->query(), ['page'=>'required|integer|min:1|max:1000000']);
+            return response()->json(DeviceOverview::render(request(), true))
+                ->header('Cache-Control', 'private, no-store');
+        }
         if ($page === 'devices' && request()->has('presence') && request()->expectsJson()) {
             $params = Hub::validate(request()->query(), ['ids'=>'sometimes|array|max:30', 'ids.*'=>'required|uuid']);
             return response()->json(Presence::snapshot($params['ids'] ?? []))

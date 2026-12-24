@@ -169,7 +169,7 @@
             if (!response.ok || !(await response.json()).saved) throw new Error();
             dialog.close();
             if (!form.hasAttribute('data-apps')) {
-                location.reload();
+                dialog.closest('#sf-devices').dispatchEvent(new Event('sf-list-refresh'));
                 return;
             }
             const notice = dialog.parentElement.querySelector('[data-app-saved]');

@@ -75,44 +75,18 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 @endforeach
 <small>本页设备</small>
 </div>
-<div class="sf-controls"><small data-refresh role="status">状态每 30 秒更新</small><button type="button" data-reload>刷新状态</button></div>
+<div class="sf-controls"><small data-refresh role="status">列表每 30 秒更新</small><button type="button" data-reload>刷新列表</button></div>
 </div>
 <details class="sf-history"><summary>设备通知 · 近 24 小时 <span data-total></span></summary>
 <small>最近 20 条记录，按发生顺序从新到旧排列。心跳间隔 60 秒，满 3 分钟异常，满 5 分钟离线。</small>
-<div data-alerts data-url="{{ $url(['presence'=>1]) }}">@include('sfs::presence-alerts')</div>
+<div data-alerts data-url="{{ $url(['list_refresh'=>1,'page'=>$rows->currentPage()]) }}">@include('sfs::presence-alerts')</div>
 </details>
 <div class="table-responsive sf-list"><table class="table table-hover">
 <thead><tr><th>设备</th><th>所属金主</th><th>状态</th><th>电量</th><th>网络</th><th>版本</th><th>最后心跳</th><th>操作</th></tr></thead>
 <tbody>
-@forelse($rows as $item)
-@php($detail = $url(['device'=>$item->id]))
-@php($profile = \Chencongbao\SmsForwarderService\DeviceProfile::read($item))
-<tr data-device-id="{{ $item->id }}"><td><a href="{{ $detail }}">{{ $item->name }}</a>@if(!empty($profile['model']) && !str_contains($item->name,$profile['model']))<br><small>{{ $profile['model'] }}</small>@endif</td>
-<td>{{ $item->owner_name ?: (isset($item->bound_owner) ? '金主 #'.$item->bound_owner : '未绑定') }}
-@if($item->owner_name && isset($item->bound_owner))<br><small>#{{ $item->bound_owner }}</small>@endif
-</td>
-@php($presence = \Chencongbao\SmsForwarderService\Presence::label($item))
-<td><span data-state="{{ $presence }}">{{ $presence }}</span></td>
-<td>
-@if($item->battery===null)
-—
-@else
-@php($level = max(0,min(100,(int)$item->battery)))
-<span class="sf-charge {{ $level<=20?'low':'' }}"><i aria-hidden="true" style="--level:{{ $level }}%"></i>{{ $level }}%</span>
-@endif
-</td><td>{{ $item->network==='MOBILE'?'移动网络':($item->network==='WIFI'?'Wi-Fi':($item->network ?: '—')) }}</td>
-<td>{{ $item->version ?: '—' }}</td><td data-last>{{ $item->last_seen ?: '等待同步' }}</td>
-<td><div class="sf-actions-row"><button type="button" class="sf-detail" aria-haspopup="dialog" data-status-button data-edit-url="{{ $url(['runtime'=>$item->id]) }}">设备状态</button>@if($item->status==='active')<button type="button" class="sf-detail" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑</button><button type="button" class="sf-detail" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
-@if($item->status==='active' && (!empty($profile['slots'][0]['pending']) || !empty($profile['slots'][1]['pending'])))
-<small class="d-block text-warning">新号码待确认</small>
-@endif
-</td></tr>
-@empty
-<tr><td class="sf-empty" colspan="8">暂无设备</td></tr>
-@endforelse
-<tr hidden data-no-match><td class="sf-empty" colspan="8">本页没有符合条件的设备</td></tr>
+@include('sfs::device-rows')
 </tbody></table></div>
+<div data-list-pager>@include('sfs::device-pager')</div>
 @include('sfs::device-dialog')
 @include('sfs::presence-script')
 @else
@@ -167,12 +141,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 </tbody></table></div>
 @endif
 @endif
-@if($rows && ($rows->hasMorePages() || !$rows->onFirstPage()))
-@php($params=$device?['device'=>$device->id,'type'=>$type]:[])
-<div class="sf-pager">
-@if(!$rows->onFirstPage())<a href="{{ $url($params+['page'=>$rows->currentPage()-1]) }}">上一页</a>@endif
-<span>第 {{ $rows->currentPage() }} 页</span>
-@if($rows->hasMorePages())<a href="{{ $url($params+['page'=>$rows->currentPage()+1]) }}">下一页</a>@endif
-</div>
+@if($device)
+@include('sfs::device-pager')
 @endif
 </div></div>

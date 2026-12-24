@@ -9,11 +9,12 @@ use Illuminate\Support\Str;
 
 final class DeviceOverview
 {
-    public static function render(Request $request): string
+    public static function render(Request $request, bool $snapshot = false): string|array
     {
         $tabs = ['sms' => '短信', 'call' => '通话', 'notification' => '应用', 'diagnostics' => '诊断', 'runlog' => '运行日志'];
         $type = $request->query('type', 'sms');
         $id = $request->query('device');
+        abort_if($snapshot && ($id !== null || $request->has('edit')), 400);
         $device = null;
         $devices = DB::table('sfs_devices')->select('id', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version', 'device_profile', 'owner_name');
         $devices->selectRaw('CASE WHEN secret IS NULL AND installation_hash IS NOT NULL THEN 1 ELSE 0 END AS signed_out');
@@ -31,7 +32,7 @@ final class DeviceOverview
             return view('sfs::device-edit', compact('device', 'profile', 'carriers'))->render();
         }
         if ($id === null) {
-            $rows = $devices->orderByDesc('last_seen')->orderByDesc('id')->simplePaginate(30);
+            $rows = $devices->orderByDesc('last_seen')->orderByDesc('id')->simplePaginate(30, ['*'], 'page', max(1, (int) $request->query('page', 1)));
         } else {
             abort_unless(is_string($id) && Str::isUuid($id) && is_string($type) && isset($tabs[$type]), 404);
             $device = $devices->where('id', $id)->first();
@@ -60,6 +61,13 @@ final class DeviceOverview
         }
         $url = fn (array $params) => admin_url('sms-forwarder/devices?'.http_build_query(['iframe_tab_child' => 1] + $params));
         $alerts = $device ? [] : Presence::alerts();
+        if ($snapshot) {
+            return [
+                'rows' => view('sfs::device-rows', compact('rows', 'url'))->render(),
+                'pager' => view('sfs::device-pager', compact('rows', 'device', 'url'))->render(),
+                'alerts' => view('sfs::presence-alerts', compact('alerts'))->render(),
+            ];
+        }
         return view('sfs::devices', compact('alerts', 'device', 'rows', 'tabs', 'type', 'url'))->render();
     }
 }
