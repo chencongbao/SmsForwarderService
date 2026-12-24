@@ -22,7 +22,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices .sf-list th:nth-child(5){width:8%}
 #sf-devices .sf-list th:nth-child(6){width:15%}
 #sf-devices .sf-list th:nth-child(7){width:14%}
-#sf-devices .sf-list th:last-child{width:256px}
+#sf-devices .sf-list th:last-child{width:346px}
 #sf-devices .sf-list tbody tr[data-device-id]:is(:hover,:focus-within) td{background:#f2f7ff}
 #sf-devices .sf-list td :is(a,small){white-space:normal;overflow-wrap:anywhere}
 #sf-devices .sf-actions-row{display:flex;align-items:center;justify-content:center;gap:6px}
@@ -102,7 +102,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 @endif
 </td><td>{{ $item->network==='MOBILE'?'移动网络':($item->network==='WIFI'?'Wi-Fi':($item->network ?: '—')) }}</td>
 <td>{{ $item->version ?: '—' }}</td><td data-last>{{ $item->last_seen ?: '等待同步' }}</td>
-<td><div class="sf-actions-row">@if($item->status==='active')<button type="button" class="sf-detail" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑</button><button type="button" class="sf-detail" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
+<td><div class="sf-actions-row"><button type="button" class="sf-detail" aria-haspopup="dialog" data-status-button data-edit-url="{{ $url(['runtime'=>$item->id]) }}">设备状态</button>@if($item->status==='active')<button type="button" class="sf-detail" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑</button><button type="button" class="sf-detail" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
 @if($item->status==='active' && (!empty($profile['slots'][0]['pending']) || !empty($profile['slots'][1]['pending'])))
 <small class="d-block text-warning">新号码待确认</small>

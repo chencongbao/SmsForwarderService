@@ -41,6 +41,12 @@
 #sf-edit .sf-actions button{min-width:82px;border-radius:8px;margin:0!important}
 #sf-edit .sf-actions .btn-primary{background:#168ed0!important;border-color:#168ed0!important;color:white}
 @media(max-width:520px){#sf-edit .sf-mode strong{width:100%}#sf-edit .sf-app-scroll{padding:9px}#sf-edit .sf-app-scroll section{padding:12px}}
+#sf-edit .sf-runtime{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;margin-top:16px}
+#sf-edit .sf-runtime section{background:#f5f8fc;border-radius:10px;padding:14px;color:#263f59}
+#sf-edit .sf-runtime section:last-child{grid-column:1/-1}
+#sf-edit .sf-runtime-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #e1e9f1;font-size:14px}
+#sf-edit .sf-runtime-row:last-child{border:0}
+#sf-edit .sf-runtime-row span:last-child{text-align:right}
 </style>
 <div data-app-saved hidden role="status" style="position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:1100;padding:10px 20px;background:#087755;color:white;border-radius:8px;pointer-events:none">保存成功</div>
 <dialog id="sf-edit" aria-labelledby="sf-edit-title">
@@ -104,7 +110,7 @@
         const controller = loading = new AbortController();
         error.textContent = '';
         body.textContent = '正在读取设备信息…';
-        dialog.querySelector('#sf-edit-title').textContent = button.hasAttribute('data-app-button') ? '应用管理' : '编辑设备';
+        dialog.querySelector('#sf-edit-title').textContent = button.hasAttribute('data-status-button') ? '设备状态' : button.hasAttribute('data-app-button') ? '应用管理' : '编辑设备';
         dialog.classList.toggle('sf-app-dialog', button.hasAttribute('data-app-button'));
         dialog.showModal();
         try {
@@ -116,7 +122,7 @@
             body.innerHTML = data.html;
             const apps = body.querySelector('[data-apps]');
             if (apps) setupApps(apps);
-            else body.querySelector('#sf-name').focus();
+            else if (!button.hasAttribute('data-status-button')) body.querySelector('#sf-name').focus();
         } catch (e) {
             if (!controller.signal.aborted) body.textContent = '读取失败，请关闭后重试。';
         }

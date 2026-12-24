@@ -10,7 +10,7 @@ final class GeneralSettings
     public const DEFAULTS = [
         'sms'=>false, 'call'=>false, 'notification'=>false, 'call_types'=>[],
         'duplicate_seconds'=>0,
-        'retries'=>0, 'timeout'=>10, 'notice'=>'', 'use_template'=>false, 'template'=>'',
+        'retries'=>3, 'timeout'=>10, 'notice'=>'', 'use_template'=>false, 'template'=>'',
     ];
 
     public static function parse(array $data): array

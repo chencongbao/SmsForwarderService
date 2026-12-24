@@ -24,6 +24,10 @@ class Dashboard
     {
         $this->guard($page);
 
+        if ($page === 'devices' && request()->has('runtime') && request()->expectsJson()) {
+            $a = Hub::validate(request()->query(), ['runtime'=>'required|uuid']);
+            return response()->json(['html'=>DeviceStatus::render($a['runtime'])])->header('Cache-Control','private, no-store');
+        }
         if ($page === 'devices' && request()->has('apps') && request()->expectsJson()) {
             $a = Hub::validate(request()->query(), ['apps'=>'required|uuid']);
             return response()->json(['html'=>DeviceApps::render($a['apps'])])->header('Cache-Control','private, no-store');

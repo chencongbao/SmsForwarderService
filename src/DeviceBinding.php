@@ -50,7 +50,7 @@ final class DeviceBinding
             }
             $secret = bin2hex(random_bytes(32));
             $name = $device->name ?? mb_substr($username.' · '.$data['model'], 0, 80);
-            $values = ['fingerprint' => $fingerprint, 'owner_name' => $username, 'secret' => Crypt::encryptString($secret), 'accepted' => 0, 'online' => false, 'updated_at' => now()];
+            $values = ['runtime_status'=>null, 'runtime_at'=>null, 'fingerprint' => $fingerprint, 'owner_name' => $username, 'secret' => Crypt::encryptString($secret), 'accepted' => 0, 'online' => false, 'updated_at' => now()];
             if ($device) {
                 DB::table('sfs_devices')->where('id', $id)->update($values);
             } else {

@@ -39,8 +39,14 @@
 @endif
 @endforeach
 </section>
-@foreach(['消息过滤'=>['duplicate_seconds'=>['自动过滤多久内重复消息',0,120,'秒','0=禁用，判断重复：类型+来源+内容']], '请求设置'=>['retries'=>['最多重试',0,10,'次','次数=0禁用，逐次递增'],'timeout'=>['单次超时',1,60,'秒','手机向服务端上报消息的请求时限']]] as $title=>$fields)
-<section><h3>{{ $title }}</h3>
+@foreach(['消息过滤'=>['duplicate_seconds'=>['自动过滤多久内重复消息',0,120,'秒','0=禁用，判断重复：类型+来源+内容']], '请求设置'=>['retries'=>['最多重试',0,10,'次','设为 0 时不重试，重试间隔逐次递增'],'timeout'=>['单次超时',1,60,'秒','手机向服务端上报消息的请求时限']]] as $title=>$fields)
+<section><h3 style="display:flex;align-items:center;justify-content:space-between">{{ $title }}
+@if(isset($fields['retries']))
+<button type="button" id="sf-reset-request" class="btn btn-sm btn-outline-primary"
+ data-retries="{{ \Chencongbao\SmsForwarderService\GeneralSettings::DEFAULTS['retries'] }}"
+ data-timeout="{{ \Chencongbao\SmsForwarderService\GeneralSettings::DEFAULTS['timeout'] }}">恢复默认</button>
+@endif
+</h3>
 @foreach($fields as $key=>$item)
 <label class="line"><span>{{ $item[0] }}<small>{{ $item[4] }}</small></span><span><input type="range" min="{{ $item[1] }}" max="{{ $item[2] }}" name="{{ $key }}" value="{{ $g[$key] }}"><output>{{ $g[$key] }}</output> {{ $item[3] }}</span></label>
 @endforeach
@@ -67,6 +73,11 @@
   f.querySelectorAll('input[type=range]').forEach(i=>i.nextElementSibling.value=i.value);
  };
  update();
+ f.querySelector('#sf-reset-request').onclick=({currentTarget})=>{
+  for(const key of ['retries','timeout'])el(key).value=currentTarget.dataset[key];
+  update();
+  status.textContent='已恢复请求默认值，点击保存后生效';
+ };
  f.oninput=()=>{status.textContent='';update()};
  f.querySelectorAll('[data-insert]').forEach(b=>b.onclick=()=>{
   const t=el('template');t.setRangeText(b.dataset.insert,t.selectionStart,t.selectionEnd,'end');t.focus();status.textContent='';

@@ -164,6 +164,7 @@ check(callApi('message', $msg)->status() === 403, 'phone confirmation required')
 $beat['accepted'] = 3;
 callApi('heartbeat', $beat);
 require __DIR__.'/diagnostics.php';
+require __DIR__.'/runtime.php';
 check(callApi('message', array_replace($msg, ['source' => '10002']))->status() === 403, 'reject unlisted source');
 check(callApi('message', $msg)->getData()->duplicate === false && callApi('message', $msg)->getData()->duplicate === true, 'message idempotency');
 check(! str_contains(DB::table('sfs_messages')->value('payload'), '测试') && DB::table('sfs_devices')->value('secret') !== $key, 'encrypted storage');
@@ -202,6 +203,10 @@ foreach (Install::PAGES as $page => $name) {
         foreach (['发现蓝牙设备服务','GPS 定位服务','短信指令','靠近听筒关屏'] as $removed) {
             check(!str_contains($html, $removed), 'removed '.$removed);
         }
+        check(str_contains($html, 'name="retries" value="3"') && str_contains($html, 'name="timeout" value="10"')
+            && str_contains($html, 'data-retries="3"') && str_contains($html, 'data-timeout="10"'), 'request defaults');
+        $custom = view('sfs::general', ['policy'=>['global_revision'=>1,'general'=>['retries'=>0,'timeout'=>25]]])->render();
+        check(str_contains($custom, 'name="retries" value="0"') && str_contains($custom, 'name="timeout" value="25"'), 'preserve explicit request settings');
         check(str_contains($html, '转发短信广播') && str_contains($html, '额外消除应用通知') && substr_count($html, '<h3>增强功能</h3>') === 1 && substr_count($html, '<form ') === 1 && substr_count($html, 'type="submit"') === 1, 'merged general settings');
         continue;
     }
