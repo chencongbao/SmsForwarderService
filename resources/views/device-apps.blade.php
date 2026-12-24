@@ -13,7 +13,7 @@
 </section>
 <fieldset data-options @disabled(!$custom)>
 @foreach([
-    'sync'=>['允许同步应用列表','机主在手机上预览并授权后，才会上传应用列表。'],
+    'sync'=>['允许同步应用列表','首次授权后随设备信息同步，扩大应用范围需再次授权。'],
     'preload'=>['启动时异步获取已安装 App 列表','在手机本地预加载应用，打开列表时更快。'],
     'dismiss'=>['额外消除应用通知','选择下方应用，机主确认后才会清除可移除的通知。']
 ] as $key=>[$title,$description])
@@ -45,7 +45,7 @@
 <small class="sf-app-kind">{{ $app['system']?'系统':'用户' }}</small>
 </label>
 @endforeach
-<div data-empty class="sf-empty-apps">{{ $apps ? '未找到匹配应用' : '请先在手机「设置 → 设备信息」预览并同步应用列表。' }}</div>
+<div data-empty class="sf-empty-apps">{{ $apps ? '未找到匹配应用' : '开启同步后，在手机「设置 → 设备信息」点击同步并授权。' }}</div>
 </div>
 <label class="sf-package-label" for="app-targets">消除通知的包名 <small data-count></small></label>
 <textarea class="form-control" id="app-targets" rows="2" placeholder="勾选应用自动填入，或每行输入一个包名" name="packages" maxlength="4096">{{ implode(chr(10),$settings['packages']) }}</textarea>
