@@ -12,15 +12,15 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices nav [aria-current]{color:#5063ad;border-bottom:2px solid;font-weight:600}
 #sf-devices,#sf-devices>.card-body{min-width:0;width:100%;box-sizing:border-box}
 #sf-devices .sf-list{display:block;width:100%;max-width:100%;overflow-x:auto}
-#sf-devices .sf-list table{width:100%;min-width:980px;table-layout:fixed;border-collapse:collapse}
+#sf-devices .sf-list table{width:100%;min-width:1080px;table-layout:fixed;border-collapse:collapse}
 #sf-devices .sf-list :is(td,th){box-sizing:border-box;padding:12px 9px;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
 #sf-devices .sf-list th{white-space:nowrap}
 #sf-devices .sf-list th:nth-child(2){width:92px}
-#sf-devices .sf-list th:nth-child(3){width:72px}
+#sf-devices .sf-list th:nth-child(3){width:96px}
 #sf-devices .sf-list th:nth-child(4){width:64px}
 #sf-devices .sf-list th:nth-child(5){width:82px}
 #sf-devices .sf-list th:nth-child(6){width:15%}
-#sf-devices .sf-list th:nth-child(7){width:110px}
+#sf-devices .sf-list th:nth-child(7){width:166px}
 #sf-devices .sf-list th:last-child{width:216px}
 #sf-devices .sf-list td :is(a,small){white-space:normal;overflow-wrap:anywhere}
 #sf-devices .sf-list button.sf-detail{padding:0!important;margin:0 12px 0 0!important;min-width:0;background:none;border:0;box-shadow:none}
@@ -37,28 +37,55 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices .sf-signal{display:flex;gap:12px;align-items:center;padding:7px 10px;background:#f7f9fc;border-radius:6px;margin-top:4px;font-size:14px}
 #sf-devices .sf-signal span{color:#34445a;overflow-wrap:anywhere}
 #sf-devices .sf-signal time{margin-left:auto;color:#64748b;font-size:12px}
-#sf-devices [data-alerts]{max-height:112px;overflow:auto;margin:6px 0 16px}
+#sf-devices [data-alerts]{max-height:244px;overflow:auto;margin:6px 0 16px}
+#sf-devices .sf-tools,#sf-devices .sf-filters,#sf-devices .sf-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#sf-devices .sf-tools{justify-content:space-between;margin-bottom:14px}
+#sf-devices .sf-tools button,#sf-devices summary{cursor:pointer;font-size:14px}
+#sf-devices .sf-tools button{border:1px solid #dfe6ef;background:white;border-radius:6px;padding:6px 12px;color:#42516a}
+#sf-devices .sf-tools button:hover,#sf-devices .sf-tools button[aria-pressed=true]{color:#3852a3;background:#eff3ff;border-color:#a5b7ea}
+#sf-devices .sf-tools b{margin-left:7px;font-variant-numeric:tabular-nums}
+#sf-devices .sf-controls small,#sf-devices .sf-list small{color:#66768a}
+#sf-devices .sf-history{margin:0 0 14px;background:#f6f8fc;border-radius:6px;padding:9px 12px;color:#485974}
+#sf-devices .sf-history summary{display:list-item}
+#sf-devices .sf-signal{background:white;flex-wrap:wrap}
+#sf-devices .sf-list [data-state]{display:inline-flex;align-items:center;gap:5px;font-size:13px;padding:3px 8px;border-radius:12px;background:#eef1f6;white-space:nowrap}
+#sf-devices .sf-list [data-state]:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+#sf-devices .sf-list [data-state="在线"]{background:#e5f7ef}
+#sf-devices .sf-list [data-state="异常"]{background:#fff3d9}
+#sf-devices .sf-list [data-state="离线"]{background:#ffedef}
+#sf-devices .sf-list [hidden]{display:none!important}
+#sf-devices .sf-list th{background:#f2f5fa;color:#3e5068}
+#sf-devices .sf-list td:first-child a{font-weight:600}
+#sf-devices .sf-list td[data-last]{font-size:13px;font-variant-numeric:tabular-nums}
 </style>
 <div id="sf-devices" class="card"><div class="card-body">
 @if(!$device)
-<div class="d-flex justify-content-between flex-wrap">
-<strong>设备通知 · 近 24 小时</strong><small data-refresh>每 30 秒更新</small>
+<div class="sf-tools">
+<div class="sf-filters" role="group" aria-label="筛选本页设备">
+@foreach(['全部','在线','异常','离线'] as $filter)
+<button type="button" data-filter="{{ $filter }}" aria-pressed="{{ $filter==='全部'?'true':'false' }}">{{ $filter }}<b></b></button>
+@endforeach
+<small>本页设备</small>
 </div>
-<div role="status" data-alerts data-url="{{ $url(['presence'=>1]) }}">@include('sfs::presence-alerts')</div>
-<small>心跳间隔 60 秒 · 满 3 分钟异常 · 满 5 分钟离线</small>
+<div class="sf-controls"><small data-refresh role="status">状态每 30 秒更新</small><button type="button" data-reload>刷新状态</button></div>
+</div>
+<details class="sf-history"><summary>设备通知 · 近 24 小时 <span data-total></span></summary>
+<small>最近 20 条记录，按发生顺序从新到旧排列。心跳间隔 60 秒，满 3 分钟异常，满 5 分钟离线。</small>
+<div data-alerts data-url="{{ $url(['presence'=>1]) }}">@include('sfs::presence-alerts')</div>
+</details>
 <div class="table-responsive sf-list"><table class="table table-hover">
 <thead><tr><th>设备</th><th>所属金主</th><th>状态</th><th>电量</th><th>网络</th><th>版本</th><th>最后心跳</th><th>操作</th></tr></thead>
 <tbody>
 @forelse($rows as $item)
 @php($detail = $url(['device'=>$item->id]))
 @php($profile = \Chencongbao\SmsForwarderService\DeviceProfile::read($item))
-<tr data-device-id="{{ $item->id }}"><td><a href="{{ $detail }}">{{ $item->name }}</a><br><small>{{ $profile['model'] ?? '' }}</small></td>
+<tr data-device-id="{{ $item->id }}"><td><a href="{{ $detail }}">{{ $item->name }}</a>@if(!empty($profile['model']) && !str_contains($item->name,$profile['model']))<br><small>{{ $profile['model'] }}</small>@endif</td>
 <td>{{ $item->owner_name ?: (isset($item->bound_owner) ? '金主 #'.$item->bound_owner : '未绑定') }}
 @if($item->owner_name && isset($item->bound_owner))<br><small>#{{ $item->bound_owner }}</small>@endif
 </td>
 @php($presence = \Chencongbao\SmsForwarderService\Presence::label($item))
 <td><span data-state="{{ $presence }}">{{ $presence }}</span></td>
-<td>{{ $item->battery===null?'—':$item->battery.'%' }}</td><td>{{ $item->network ?: '—' }}</td>
+<td>{{ $item->battery===null?'—':$item->battery.'%' }}</td><td>{{ $item->network==='MOBILE'?'移动网络':($item->network==='WIFI'?'Wi-Fi':($item->network ?: '—')) }}</td>
 <td>{{ $item->version ?: '—' }}</td><td data-last>{{ $item->last_seen ?: '等待同步' }}</td>
 <td>@if($item->status==='active')<button type="button" class="btn btn-link sf-detail p-0 mr-2" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑</button><button type="button" class="btn btn-link sf-detail mr-2" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
@@ -69,6 +96,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 @empty
 <tr><td class="sf-empty" colspan="8">暂无设备</td></tr>
 @endforelse
+<tr hidden data-no-match><td class="sf-empty" colspan="8">本页没有符合条件的设备</td></tr>
 </tbody></table></div>
 @include('sfs::device-dialog')
 @include('sfs::presence-script')

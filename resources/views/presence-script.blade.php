@@ -7,8 +7,34 @@
     const rows = [...root.querySelectorAll('[data-device-id]')];
     const url = new URL(alerts.dataset.url, location.href);
     rows.forEach(row => url.searchParams.append('ids[]',row.dataset.deviceId));
+    const filters = [...root.querySelectorAll('[data-filter]')];
+    const reload = root.querySelector('[data-reload]');
+    let timer, active = '全部';
+    function render() {
+        let shown = 0;
+        const counts = {全部:rows.length};
+        for (const row of rows) {
+            const label = row.querySelector('[data-state]').dataset.state;
+            counts[label] = (counts[label] || 0) + 1;
+            row.hidden = active !== '全部' && active !== label;
+            if (!row.hidden) shown++;
+        }
+        for (const button of filters) {
+            button.setAttribute('aria-pressed', String(active === button.dataset.filter));
+            button.querySelector('b').textContent = counts[button.dataset.filter] || 0;
+        }
+        root.querySelector('[data-no-match]').hidden = !rows.length || shown > 0;
+        const total = alerts.querySelectorAll('.sf-signal').length;
+        root.querySelector('[data-total]').textContent = '（' + total + (total === 20 ? '+' : '') + '）';
+    }
+    filters.forEach(button => button.onclick = () => { active = button.dataset.filter; render(); });
+    render();
+    reload.onclick = refresh;
     async function refresh() {
-        if (!root.isConnected) return;
+        if (!root.isConnected || reload.disabled) return;
+        clearTimeout(timer);
+        reload.disabled = true;
+        reload.textContent = '刷新中…';
         try {
             if (document.hidden) return;
             const response = await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
@@ -23,13 +49,16 @@
                 row.querySelector('[data-last]').textContent = device.last || '等待同步';
             }
             if (alerts.innerHTML !== data.html) alerts.innerHTML = data.html;
-            root.querySelector('[data-refresh]').textContent = '每 30 秒更新';
+            render();
+            root.querySelector('[data-refresh]').textContent = new Date().toLocaleTimeString('zh-CN') + ' 已更新 · 每 30 秒刷新';
         } catch {
             root.querySelector('[data-refresh]').textContent = '刷新失败，显示上次结果';
         } finally {
-            if (root.isConnected) setTimeout(refresh,30000);
+            reload.disabled = false;
+            reload.textContent = '刷新状态';
+            if (root.isConnected) timer = setTimeout(refresh,30000);
         }
     }
-    setTimeout(refresh,30000);
+    timer = setTimeout(refresh,30000);
 })();
 </script>

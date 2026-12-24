@@ -42,6 +42,7 @@
 #sf-edit .sf-actions .btn-primary{background:#168ed0!important;border-color:#168ed0!important;color:white}
 @media(max-width:520px){#sf-edit .sf-mode strong{width:100%}#sf-edit .sf-app-scroll{padding:9px}#sf-edit .sf-app-scroll section{padding:12px}}
 </style>
+<div data-app-saved hidden role="status" style="position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:1100;padding:10px 20px;background:#087755;color:white;border-radius:8px;pointer-events:none">保存成功</div>
 <dialog id="sf-edit" aria-labelledby="sf-edit-title">
 <div class="d-flex justify-content-between align-items-center mb-2">
 <h4 id="sf-edit-title" class="m-0">编辑设备</h4>
@@ -96,7 +97,7 @@
         update();
         form.querySelector('input[name=mode]:checked').focus({preventScroll:true});
     }
-    let loading, saving = false;
+    let loading, savedTimer, saving = false;
     dialog.closest('#sf-devices').addEventListener('click', async event => {
         const button = event.target.closest('[data-edit-url]');
         if (!button || dialog.open) return;
@@ -137,7 +138,20 @@
         saving = save.disabled = true;
         error.textContent = '';
         try {
-            const response = await fetch(form.action, {method:'POST', headers, body:new FormData(form)});
+            // The hidden action field shadows HTMLFormElement.action.
+            const response = await fetch(form.getAttribute('action'), {method:'POST', headers, body:new FormData(form)});
+            if (response.redirected || [401, 419].includes(response.status)) {
+                error.textContent = '登录或页面验证已过期，请刷新页面并重新登录。';
+                return;
+            }
+            if (response.status === 403) {
+                error.textContent = '当前账号没有保存权限。';
+                return;
+            }
+            if (response.status >= 500) {
+                error.textContent = '服务器处理失败，请稍后重试。';
+                return;
+            }
             if (response.status === 409) {
                 error.textContent = '设备信息已变化，请关闭后重新编辑。';
                 return;
@@ -148,7 +162,14 @@
             }
             if (!response.ok || !(await response.json()).saved) throw new Error();
             dialog.close();
-            location.reload();
+            if (!form.hasAttribute('data-apps')) {
+                location.reload();
+                return;
+            }
+            const notice = dialog.parentElement.querySelector('[data-app-saved]');
+            notice.hidden = false;
+            clearTimeout(savedTimer);
+            savedTimer = setTimeout(() => { notice.hidden = true; }, 2500);
         } catch (e) {
             error.textContent = '保存未确认，请检查网络和登录状态后重试。';
         } finally {

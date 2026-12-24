@@ -9,6 +9,13 @@ use Illuminate\Support\Str;
 
 class Hub
 {
+    private static function configStamp(object $device, array $policy, array $enhanced): string
+    {
+        return hash('sha256', json_encode([
+            $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
+        ], JSON_THROW_ON_ERROR));
+    }
+
     public static function audit(string $action, ?string $id = null, string $actor = 'device'): void
     {
         DB::table('sfs_logs')->insert(['action' => $action, 'device_id' => $id, 'actor' => $actor, 'created_at' => now()]);
@@ -98,7 +105,9 @@ class Hub
                 return [DeviceApps::receive($id, $data), null];
             }
             if ($op === 'pulse') {
-                return [['ok' => true], Presence::touch($d) ? new Events\DeviceOnline($id) : null];
+                $policy = RuleManager::read();
+                $enhanced = DeviceApps::effective($id, $policy['enhanced'] ?? []);
+                return [['ok' => true, 'config_stamp' => self::configStamp($d, $policy, $enhanced)], Presence::touch($d) ? new Events\DeviceOnline($id) : null];
             }
             $policy = DevicePolicy::read($id);
             $rules = DB::table('sfs_rules')->where('device_id', $id)->get(['type', 'source']);
@@ -109,6 +118,7 @@ class Hub
                 if ($enhanced) $policy['enhanced'] = $enhanced;
                 $config = Forwarding::heartbeat($d, $data, $policy, $rules);
                 $a += DeviceProfile::sync($d, $data);
+                $config['config_stamp'] = self::configStamp($d, $policy, $enhanced);
                 $config['device_profile'] = true;
                 $config['app_inventory'] = DeviceApps::scope($id, $enhanced);
                 $a['accepted'] = $config['enabled'] && (int) $a['accepted'] === (int) $d->revision ? $d->revision : 0;

@@ -91,7 +91,7 @@
    const r=await fetch(f.action,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':data._token},body:JSON.stringify(data)});
    const result=await r.json();
    if(!r.ok||!result.revision)throw Error(r.status===409?'配置已更新，请刷新后重试':result.message||'保存失败');
-   el('revision').value=result.revision;el('enhanced_revision').value=result.enhanced_revision;status.textContent='已保存，等待手机同步';
+   el('revision').value=result.revision;el('enhanced_revision').value=result.enhanced_revision;status.textContent='保存成功';
   }catch(err){status.textContent=err.message}finally{button.disabled=false}
  };
 })();
