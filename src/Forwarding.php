@@ -35,7 +35,8 @@ final class Forwarding
         $rules = $rules->filter(static fn ($r) => ! self::requiresGlobalSource($policy, $r->type) || in_array($r->source, $policy['sources'][$r->type] ?? [], true))->values();
         $data = ['status' => 'active', 'enabled' => (bool) $device->enabled, 'revision' => (int) $device->revision, 'rules' => $rules];
         $data['device_name'] = $device->name;
-        $data['heartbeat_seconds'] = 60 * $policy['heartbeat_minutes'];
+        $data['heartbeat_seconds'] = Presence::INTERVAL;
+        $data['pulse'] = true;
         $data['policy'] = array_intersect_key($policy, array_flip(['slot', 'sms_contains', 'notification_contains', 'retries', 'channel', 'forward', 'zone', 'global_revision', 'general']));
         $data['policy']['channels'] = ForwardChannel::summaries($policy);
 

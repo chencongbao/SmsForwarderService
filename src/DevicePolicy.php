@@ -8,7 +8,7 @@ final class DevicePolicy
 {
     public const DEFAULTS = [
         'channel' => 'archive', 'slot' => -1, 'sms_contains' => '', 'notification_contains' => '',
-        'heartbeat_minutes' => 15, 'retries' => 6,
+        'heartbeat_minutes' => 1, 'retries' => 6,
     ];
 
     public static function settings(string $device): array

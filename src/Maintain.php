@@ -16,11 +16,15 @@ class Maintain extends Command
         if (! \Illuminate\Support\Facades\Schema::hasTable('sfs_devices')) {
             return 0;
         }
-        $cut = now()->subMinutes(max(1, config('sms-forwarder.offline_minutes')));
-        $offline = DB::table('sfs_devices')->where('online', true)->where('last_seen', '<', $cut);
+        $cut = now()->subSeconds(Presence::OFFLINE);
+        $offline = DB::table('sfs_devices')->where('online', true)->where('last_seen', '<=', $cut);
         foreach ((clone $offline)->pluck('id') as $id) {
-            if ((clone $offline)->where('id', $id)->update(['online' => false])) {
+            $changed = DB::transaction(function () use ($offline, $id) {
+                if (!(clone $offline)->where('id', $id)->update(['online' => false])) return false;
                 Hub::audit('offline', $id, 'system');
+                return true;
+            }, 3);
+            if ($changed) {
                 Hub::notify(new Events\DeviceOffline($id));
             }
         }

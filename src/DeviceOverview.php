@@ -16,6 +16,7 @@ final class DeviceOverview
         $id = $request->query('device');
         $device = null;
         $devices = DB::table('sfs_devices')->select('id', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version', 'sims', 'device_profile', 'fingerprint', 'owner_name');
+        $devices->selectRaw('CASE WHEN secret IS NULL AND installation_hash IS NOT NULL THEN 1 ELSE 0 END AS signed_out');
         $ownerColumn = config('sms-forwarder.owner_column');
         if ($ownerColumn) {
             $devices->addSelect($ownerColumn.' as bound_owner');
@@ -48,6 +49,7 @@ final class DeviceOverview
             }
         }
         $url = fn (array $params) => admin_url('sms-forwarder/devices?'.http_build_query(['iframe_tab_child' => 1] + $params));
-        return view('sfs::devices', compact('device', 'rows', 'tabs', 'type', 'url'))->render();
+        $alerts = $device ? [] : Presence::alerts();
+        return view('sfs::devices', compact('alerts', 'device', 'rows', 'tabs', 'type', 'url'))->render();
     }
 }

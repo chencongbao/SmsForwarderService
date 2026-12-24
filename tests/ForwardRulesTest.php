@@ -125,7 +125,7 @@ class ForwardRulesTest extends TestCase
         DevicePolicy::update($this->id, 1, ['heartbeat_minutes' => 20, 'retries' => 2], 1);
         $this->assertSame('keep', DevicePolicy::settings($this->id)['host_only']);
         $heartbeat = $this->api('heartbeat', ['accepted' => 0])->getData(true);
-        $this->assertSame(1200, $heartbeat['heartbeat_seconds']);
+        $this->assertSame(60, $heartbeat['heartbeat_seconds']);
         $this->assertSame(2, $heartbeat['policy']['retries']);
         $this->assertArrayNotHasKey('host_only', $heartbeat['policy']);
         $this->assertSame(2, $heartbeat['revision']);

@@ -1,6 +1,6 @@
 <style>
-#sf-devices{max-width:1320px;margin:auto;font-size:15px}
-div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:1320px;margin-inline:auto;padding-inline:0}
+#sf-devices{max-width:1520px;margin:auto;font-size:15px}
+div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:1520px;margin-inline:auto;padding-inline:0}
 #sf-devices .sf-head,#sf-devices nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 #sf-devices .sf-back{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px 0 6px;border-radius:6px;background:#f0f3ff;color:#4258a7;font-weight:500;white-space:nowrap}
 #sf-devices .sf-back:hover,#sf-devices .sf-back:focus-visible{background:#e3e9ff;color:#30488e;text-decoration:none}
@@ -10,6 +10,23 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 #sf-devices nav{margin:16px 0;border-bottom:1px solid #dfe6ed}
 #sf-devices nav a{padding:8px 12px;color:inherit}
 #sf-devices nav [aria-current]{color:#5063ad;border-bottom:2px solid;font-weight:600}
+#sf-devices,#sf-devices>.card-body{min-width:0;width:100%;box-sizing:border-box}
+#sf-devices .sf-list{display:block;width:100%;max-width:100%;overflow-x:auto}
+#sf-devices .sf-list table{width:100%;min-width:1260px;table-layout:fixed;border-collapse:collapse}
+#sf-devices .sf-list :is(td,th){box-sizing:border-box;padding:12px 9px;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+#sf-devices .sf-list th{white-space:nowrap}
+#sf-devices .sf-list th:nth-child(2){width:92px}
+#sf-devices .sf-list th:nth-child(3){width:164px}
+#sf-devices .sf-list th:nth-child(4){width:21%}
+#sf-devices .sf-list th:nth-child(5),#sf-devices .sf-list th:nth-child(6){width:64px}
+#sf-devices .sf-list th:nth-child(7){width:82px}
+#sf-devices .sf-list th:nth-child(8){width:13%}
+#sf-devices .sf-list th:nth-child(9){width:110px}
+#sf-devices .sf-list th:last-child{width:148px}
+#sf-devices .sf-list td :is(a,small,code){white-space:normal;overflow-wrap:anywhere}
+#sf-devices .sf-list code{font:12px monospace}
+#sf-devices .sf-list button.sf-detail{padding:0!important;margin:0 12px 0 0!important;min-width:0;background:none;border:0;box-shadow:none}
+#sf-devices .sf-list td .sf-detail{white-space:nowrap;font-size:14px;vertical-align:middle}
 #sf-devices table{margin:0;font-size:14px}
 #sf-devices td,#sf-devices th{padding:14px;vertical-align:middle;white-space:nowrap}
 #sf-devices td.sf-text{min-width:180px;max-width:580px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -18,7 +35,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 </style>
 <div id="sf-devices" class="card"><div class="card-body">
 @if(!$device)
-<div class="table-responsive"><table class="table table-hover">
+<div class="table-responsive sf-list"><table class="table table-hover">
 <thead><tr><th>设备</th><th>所属金主</th><th>设备唯一标识</th><th>SIM 卡 / 备注</th><th>状态</th><th>电量</th><th>网络</th><th>版本</th><th>最近同步</th><th>操作</th></tr></thead>
 <tbody>
 @forelse($rows as $item)
@@ -30,7 +47,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 @if($item->owner_name && isset($item->bound_owner))<br><small>#{{ $item->bound_owner }}</small>@endif
 </td>
 <td><code>{{ $item->fingerprint ? strtoupper(substr($item->fingerprint, 0, 16)) : (isset($item->bound_owner) ? '待重新登录' : '—') }}</code></td>
-<td style="min-width:220px;max-width:340px;white-space:normal;overflow-wrap:anywhere">
+<td>
 @foreach([0,1] as $i)
 @php($slot = $profile['slots'][$i] ?? [])
 <div>SIM{{ $i+1 }} · {{ $carriers[$i] ?? '—' }} · {{ \Chencongbao\SmsForwarderService\DeviceProfile::masked($slot) }}

@@ -24,7 +24,7 @@ class Dashboard
     {
         $this->guard($page);
 
-        if ($page === 'devices' && request()->has('edit') && request()->expectsJson()) {
+        if ($page === 'devices' && (request()->has('edit') || request()->has('presence')) && request()->expectsJson()) {
             return response()->json(['html' => DeviceOverview::render(request())])
                 ->header('Cache-Control', 'private, no-store');
         }
@@ -113,8 +113,8 @@ class Dashboard
         }
         if ($page === 'config' && $r->input('action') === 'preferences') {
             $a = $r->validate(['id' => 'required|uuid', 'revision' => 'required|integer|min:1',
-                'heartbeat_minutes' => 'required|integer|in:15,20,30', 'retries' => 'required|integer|between:0,10']);
-            DevicePolicy::update($a['id'], (int) $a['revision'], ['heartbeat_minutes' => (int) $a['heartbeat_minutes'], 'retries' => (int) $a['retries']], (int) Admin::user()->getKey());
+                'retries' => 'required|integer|between:0,10']);
+            DevicePolicy::update($a['id'], (int) $a['revision'], ['heartbeat_minutes' => 1, 'retries' => (int) $a['retries']], (int) Admin::user()->getKey());
 
             return redirect()->route('sfs.show', ['page' => 'config']);
         }

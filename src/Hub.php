@@ -69,7 +69,7 @@ class Hub
 
     public static function signed(string $op, string $body, string $id, string $timestamp, string $nonce, string $signature): array
     {
-        abort_unless(in_array($op, ['heartbeat', 'message'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
+        abort_unless(in_array($op, ['heartbeat', 'message', 'pulse', 'logout'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
         $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature) {
             $d = DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first();
             abort_unless($d && $d->secret, 401);
@@ -86,6 +86,17 @@ class Hub
             }
             $data = json_decode($body, true);
             abort_unless(is_array($data), 422);
+            if ($op === 'logout') {
+                abort_unless($d->installation_hash, 403);
+                DB::table('sfs_devices')->where('id', $id)->update([
+                    'online' => false, 'secret' => null, 'accepted' => 0, 'updated_at' => now(),
+                ]);
+                self::audit('logout', $id);
+                return [['status' => 'logged_out'], null];
+            }
+            if ($op === 'pulse') {
+                return [['ok' => true], Presence::touch($d) ? new Events\DeviceOnline($id) : null];
+            }
             $policy = DevicePolicy::read($id);
             $rules = DB::table('sfs_rules')->where('device_id', $id)->get(['type', 'source']);
             if ($op === 'heartbeat') {
@@ -95,12 +106,7 @@ class Hub
                 $a += DeviceProfile::sync($d, $data);
                 $config['device_profile'] = true;
                 $a['accepted'] = $config['enabled'] && (int) $a['accepted'] === (int) $d->revision ? $d->revision : 0;
-                DB::table('sfs_devices')->where('id', $id)->update($a + ['last_seen' => now(), 'online' => true, 'updated_at' => now()]);
-                if (! $d->online) {
-                    self::audit('online', $id);
-                }
-
-                return [$config, $d->online ? null : new Events\DeviceOnline($id)];
+                return [$config, Presence::touch($d, $a) ? new Events\DeviceOnline($id) : null];
             }
             abort_unless(in_array($data['type'] ?? null, ['sms', 'notification'], true), 403);
             $a = self::validate($data, ['message_id' => 'required|uuid', 'type' => 'required|in:sms,notification', 'source' => 'required|string|max:160', 'content' => 'required|string|max:8192', 'received_at' => 'required|integer|min:1', 'slot' => 'nullable|integer|between:-1,3', 'title' => 'nullable|string|max:256', 'revision' => 'required|integer']);

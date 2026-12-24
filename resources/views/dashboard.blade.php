@@ -9,7 +9,7 @@
 <label>手机接入域名</label><input class="form-control mb-2" type="url" required name="url" placeholder="https://sms.example.com" value="{{ $url }}">
 <p>使用 HTTPS，不含路径。域名须在宿主的 API 白名单内。更换域名后手机需重新连接。</p>
 <label><input type="checkbox" name="registration" value="1" @checked($settings->registration)> 允许填写域名申请绑定，关闭后仅允许一次性二维码</label>
-<p>心跳间隔 {{ config('sms-forwarder.heartbeat_seconds') }} 秒，离线阈值 {{ config('sms-forwarder.offline_minutes') }} 分钟。消息和日志保留 {{ config('sms-forwarder.retention_days') }} 天。</p>
+<p>心跳间隔 60 秒，离线阈值 5 分钟。消息和日志保留 {{ config('sms-forwarder.retention_days') }} 天。</p>
 <button class="btn btn-primary">保存设置</button></form>
 @else
 @if($page==='devices')
@@ -60,11 +60,7 @@ SIM {{ $sim['slot']+1 }} · {{ $sim['carrier']??'未知运营商' }}<br>
 <form method="post" action="{{ route('sfs.save','config') }}" class="mt-2">@csrf
 <input type="hidden" name="id" value="{{ $row->id }}">
 <input type="hidden" name="revision" value="{{ $row->revision }}">
-<label>心跳间隔 <select name="heartbeat_minutes">
-@foreach([15,20,30] as $minutes)
-<option value="{{ $minutes }}" @selected($prefs['heartbeat_minutes']==$minutes)>{{ $minutes }} 分钟</option>
-@endforeach
-</select></label>
+<span>心跳间隔 60 秒</span>
 <label>失败重试次数 <input type="number" min="0" max="10" required name="retries" value="{{ $prefs['retries'] }}"></label>
 <button name="action" value="preferences" class="btn btn-primary">保存通信设置</button>
 </form>
