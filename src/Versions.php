@@ -153,7 +153,10 @@ final class Versions
         $row = DB::table('sfs_settings')->where('id',1)->first();
         $catalog = json_decode($row->version_catalog ?? 'null',true);
         $offer = json_decode($row->version_offer ?? 'null',true);
-        $devices = DB::table('sfs_devices')->where('status','active')->orderBy('name')->get(['id','name','owner_name','version']);
+        $devices = DB::table('sfs_devices')->where('status','active')
+            ->select('id','name','owner_name','version','fingerprint','status','online','last_seen')
+            ->selectRaw('CASE WHEN secret IS NULL AND installation_hash IS NOT NULL THEN 1 ELSE 0 END AS signed_out')
+            ->orderBy('name')->orderByDesc('last_seen')->get();
         $origins = self::origins();
         return view('sfs::versions',compact('row','catalog','offer','devices','origins'))->render();
     }

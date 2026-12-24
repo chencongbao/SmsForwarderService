@@ -11,7 +11,11 @@
 #sf-versions input{accent-color:#5063ad}
 #sf-versions summary{cursor:pointer;color:#5063ad}
 #sf-versions details{margin:12px 0}
-#sf-versions .sv-devices{max-height:220px;overflow:auto}
+#sf-versions .sv-devices{max-height:320px;overflow:auto}
+#sf-versions .sv-meta{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0 0 20px}
+#sf-versions .sv-state{border-radius:6px;padding:2px 7px;background:#edf1f6;color:#44566f;font-size:13px}
+#sf-versions .sv-state[data-state="在线"]{background:#e3f7ee;color:#08744d}
+#sf-versions .sv-state[data-state="异常"]{background:#fff2d9;color:#915000}
 </style>
 <div id="sf-versions">
 @if(session('sf_version_error'))<div class="alert alert-danger">{{ session('sf_version_error') }}</div>@endif
@@ -77,8 +81,13 @@
 </div>
 <div class="sv-devices">
 @forelse($devices as $device)
+@php($state = \Chencongbao\SmsForwarderService\Presence::label($device))
 <label class="sv-release"><input type="checkbox" name="devices[]" value="{{ $device->id }}" @checked(in_array($device->id,$offer['devices'] ?? [],true))>
-{{ $device->name }} · {{ $device->owner_name }} · {{ $device->version ?: '版本未知' }}</label>
+{{ $device->name }} · {{ $device->owner_name }} · {{ $device->version ?: '版本未知' }}
+<span class="sv-state" data-state="{{ $state }}">{{ $state }}</span>
+<small class="sv-meta"><span>设备唯一标识 <code>{{ $device->fingerprint ? strtoupper(substr($device->fingerprint,0,16)) : '待重新登录' }}</code></span>
+<span>最后心跳 {{ $device->last_seen ?: '暂无记录' }}</span></small>
+</label>
 @empty
 <small>暂无可选设备</small>
 @endforelse
