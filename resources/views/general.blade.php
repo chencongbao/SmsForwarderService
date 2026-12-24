@@ -53,7 +53,7 @@
 </section>
 @endforeach
 <section><h3>个性设置</h3>
-<label class="line">通知栏文案<textarea class="form-control" rows="2" name="notice" maxlength="160" placeholder="留空不显示状态通知">{{ $g['notice'] }}</textarea></label>
+<label class="line">通知栏文案<textarea class="form-control" rows="2" name="notice" maxlength="160" placeholder="留空显示默认心跳说明，填写后作为常驻通知正文">{{ $g['notice'] }}</textarea></label>
 <label class="line"><span>启用自定义模版<small>优先级：转发规则的自定义模板 &gt; 全局自定义模板 &gt; 默认</small></span><input type="checkbox" role="switch" name="use_template" @checked($g['use_template'])></label>
 <div id="sf-template-editor"><textarea class="form-control" aria-label="自定义模板内容" name="template" maxlength="1024" rows="4" placeholder="{content}">{{ $g['template'] }}</textarea>
 <div class="choices">
