@@ -5,13 +5,46 @@
     root.dataset.monitor = '1';
     const alerts = root.querySelector('[data-alerts]');
     const body = root.querySelector('.sf-list tbody');
-    body.addEventListener('submit', event => {
-        const form = event.target;
-        if (!form.hasAttribute('data-device')) return;
-        const action = event.submitter?.value;
-        const hint = {delete_device:'删除后将立即撤销登录并清除设备配置、SIM 信息和应用列表。保留历史日志，重新登录需再次审批。',
-            authorize:'重新授权并启用转发，允许获取全局通道凭据。',disable:'停止配置同步和消息上报。'}[action];
-        if (!hint || !confirm('设备：'+form.dataset.device+'\n所属金主：'+form.dataset.owner+'\n'+hint+'\n确认操作？')) event.preventDefault();
+    body.addEventListener('click', event => {
+        const button = event.target.closest('form[data-device] button[name="action"]');
+        if (!button) return;
+        const form = button.form;
+        const action = button.value;
+        const hint = {
+            delete_device:'将立即撤销登录，清除设备配置、SIM 信息和应用列表。历史日志保留，重新登录需再次审批。',
+            authorize:'将启用转发，允许该设备获取全局通道凭据。',
+            disable:'将停止该设备的配置同步和消息上报。'
+        }[action];
+        if (!hint) return;
+        button.closest('.sf-more')?.hidePopover();
+        const message = document.createElement('div');
+        for (const line of ['设备：'+form.dataset.device, '所属金主：'+form.dataset.owner, hint]) {
+            const row = document.createElement('div');
+            row.textContent = line;
+            message.append(row);
+        }
+        // A refresh can replace the entire row while the dialog is open.
+        const snapshot = new FormData(form);
+        snapshot.set('action', action);
+        const label = button.textContent.trim();
+        Dcat.confirm('确认'+label+'？', message.innerHTML, () => {
+            if (!root.isConnected) return;
+            const post = document.createElement('form');
+            post.method = 'post';
+            post.action = form.getAttribute('action');
+            for (const [name,value] of snapshot) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value;
+                post.append(input);
+            }
+            document.body.append(post);
+            post.submit();
+        }, null, {
+            confirmButtonText: label,
+            confirmButtonClass: action === 'delete_device' ? 'btn btn-danger' : 'btn btn-primary'
+        });
     });
     body.addEventListener('click', event => {
         const button = event.target.closest('[popovertarget]');

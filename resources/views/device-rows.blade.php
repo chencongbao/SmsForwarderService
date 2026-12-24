@@ -26,10 +26,10 @@
 <td>{{ $item->version ?: '—' }}</td><td data-last>{{ $item->last_seen ?: '等待同步' }}</td>
 <td><div class="sf-actions-row">
 @if($item->status==='active' && $approval==='pending')
-<form method="post" action="{{ $url([]) }}" onsubmit="return confirm('授权并启用转发？设备可获取全局通道凭据。')">
+<form method="post" action="{{ $url([]) }}" data-device="{{ $item->name }}" data-owner="{{ $item->owner_name ?: ($item->bound_owner ?? '未绑定') }}">
 @csrf
 <input type="hidden" name="id" value="{{ $item->id }}"><input type="hidden" name="stamp" value="{{ $item->revision }}">
-<button class="sf-detail" name="action" value="authorize">同意授权</button>
+<button type="button" class="sf-detail" name="action" value="authorize">同意授权</button>
 </form>
 @else
 <a class="sf-detail" href="{{ $detail }}">查看日志</a>
@@ -43,12 +43,12 @@
 <input type="hidden" name="id" value="{{ $item->id }}"><input type="hidden" name="stamp" value="{{ $item->revision }}">
 @if($item->status==='active')
 @if($approval==='disabled')
-<button class="sf-detail" name="action" value="authorize">重新授权</button>
+<button type="button" class="sf-detail" name="action" value="authorize">重新授权</button>
 @else
-<button class="sf-detail" name="action" value="disable">{{ $approval==='approved'?'禁用设备':'拒绝授权' }}</button>
+<button type="button" class="sf-detail" name="action" value="disable">{{ $approval==='approved'?'禁用设备':'拒绝授权' }}</button>
 @endif
 @endif
-<button class="sf-detail" name="action" value="delete_device">删除设备</button>
+<button type="button" class="sf-detail" name="action" value="delete_device">删除设备</button>
 </form></div></div>
 @if($item->status==='active' && (!empty($profile['slots'][0]['pending']) || !empty($profile['slots'][1]['pending'])))
 <small class="d-block text-warning">新号码待确认</small>
