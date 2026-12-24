@@ -12,19 +12,17 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices nav [aria-current]{color:#5063ad;border-bottom:2px solid;font-weight:600}
 #sf-devices,#sf-devices>.card-body{min-width:0;width:100%;box-sizing:border-box}
 #sf-devices .sf-list{display:block;width:100%;max-width:100%;overflow-x:auto}
-#sf-devices .sf-list table{width:100%;min-width:1350px;table-layout:fixed;border-collapse:collapse}
+#sf-devices .sf-list table{width:100%;min-width:980px;table-layout:fixed;border-collapse:collapse}
 #sf-devices .sf-list :is(td,th){box-sizing:border-box;padding:12px 9px;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
 #sf-devices .sf-list th{white-space:nowrap}
 #sf-devices .sf-list th:nth-child(2){width:92px}
-#sf-devices .sf-list th:nth-child(3){width:164px}
-#sf-devices .sf-list th:nth-child(4){width:21%}
-#sf-devices .sf-list th:nth-child(5),#sf-devices .sf-list th:nth-child(6){width:64px}
-#sf-devices .sf-list th:nth-child(7){width:82px}
-#sf-devices .sf-list th:nth-child(8){width:13%}
-#sf-devices .sf-list th:nth-child(9){width:110px}
+#sf-devices .sf-list th:nth-child(3){width:72px}
+#sf-devices .sf-list th:nth-child(4){width:64px}
+#sf-devices .sf-list th:nth-child(5){width:82px}
+#sf-devices .sf-list th:nth-child(6){width:15%}
+#sf-devices .sf-list th:nth-child(7){width:110px}
 #sf-devices .sf-list th:last-child{width:216px}
-#sf-devices .sf-list td :is(a,small,code){white-space:normal;overflow-wrap:anywhere}
-#sf-devices .sf-list code{font:12px monospace}
+#sf-devices .sf-list td :is(a,small){white-space:normal;overflow-wrap:anywhere}
 #sf-devices .sf-list button.sf-detail{padding:0!important;margin:0 12px 0 0!important;min-width:0;background:none;border:0;box-shadow:none}
 #sf-devices .sf-list td .sf-detail{white-space:nowrap;font-size:14px;vertical-align:middle}
 #sf-devices table{margin:0;font-size:14px}
@@ -40,7 +38,6 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices .sf-signal span{color:#34445a;overflow-wrap:anywhere}
 #sf-devices .sf-signal time{margin-left:auto;color:#64748b;font-size:12px}
 #sf-devices [data-alerts]{max-height:112px;overflow:auto;margin:6px 0 16px}
-#sf-devices .sf-list th:nth-child(5){width:72px}
 </style>
 <div id="sf-devices" class="card"><div class="card-body">
 @if(!$device)
@@ -50,38 +47,27 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 <div role="status" data-alerts data-url="{{ $url(['presence'=>1]) }}">@include('sfs::presence-alerts')</div>
 <small>心跳间隔 60 秒 · 满 3 分钟异常 · 满 5 分钟离线</small>
 <div class="table-responsive sf-list"><table class="table table-hover">
-<thead><tr><th>设备</th><th>所属金主</th><th>设备唯一标识</th><th>SIM 卡 / 备注</th><th>状态</th><th>电量</th><th>网络</th><th>版本</th><th>最后心跳</th><th>操作</th></tr></thead>
+<thead><tr><th>设备</th><th>所属金主</th><th>状态</th><th>电量</th><th>网络</th><th>版本</th><th>最后心跳</th><th>操作</th></tr></thead>
 <tbody>
 @forelse($rows as $item)
 @php($detail = $url(['device'=>$item->id]))
 @php($profile = \Chencongbao\SmsForwarderService\DeviceProfile::read($item))
-@php($carriers = array_column(json_decode($item->sims ?: '[]', true), 'carrier', 'slot'))
 <tr data-device-id="{{ $item->id }}"><td><a href="{{ $detail }}">{{ $item->name }}</a><br><small>{{ $profile['model'] ?? '' }}</small></td>
 <td>{{ $item->owner_name ?: (isset($item->bound_owner) ? '金主 #'.$item->bound_owner : '未绑定') }}
 @if($item->owner_name && isset($item->bound_owner))<br><small>#{{ $item->bound_owner }}</small>@endif
-</td>
-<td><code>{{ $item->fingerprint ? strtoupper(substr($item->fingerprint, 0, 16)) : (isset($item->bound_owner) ? '待重新登录' : '—') }}</code></td>
-<td>
-@foreach([0,1] as $i)
-@php($slot = $profile['slots'][$i] ?? [])
-<div>SIM{{ $i+1 }} · {{ $carriers[$i] ?? '—' }} · {{ \Chencongbao\SmsForwarderService\DeviceProfile::masked($slot) }}
-@if(!empty($slot['pending']))
-<strong class="text-warning">新号码待确认</strong>
-@endif
-@if(!empty($slot['note']))
-· {{ $slot['note'] }}
-@endif
-</div>
-@endforeach
 </td>
 @php($presence = \Chencongbao\SmsForwarderService\Presence::label($item))
 <td><span data-state="{{ $presence }}">{{ $presence }}</span></td>
 <td>{{ $item->battery===null?'—':$item->battery.'%' }}</td><td>{{ $item->network ?: '—' }}</td>
 <td>{{ $item->version ?: '—' }}</td><td data-last>{{ $item->last_seen ?: '等待同步' }}</td>
 <td>@if($item->status==='active')<button type="button" class="btn btn-link sf-detail p-0 mr-2" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑</button><button type="button" class="btn btn-link sf-detail mr-2" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></td></tr>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+@if($item->status==='active' && (!empty($profile['slots'][0]['pending']) || !empty($profile['slots'][1]['pending'])))
+<small class="d-block text-warning">新号码待确认</small>
+@endif
+</td></tr>
 @empty
-<tr><td class="sf-empty" colspan="10">暂无设备</td></tr>
+<tr><td class="sf-empty" colspan="8">暂无设备</td></tr>
 @endforelse
 </tbody></table></div>
 @include('sfs::device-dialog')

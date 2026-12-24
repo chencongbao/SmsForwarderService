@@ -92,9 +92,10 @@ $edit = ['id'=>$id, 'action'=>'edit', 'name'=>'Counter 1', 'stamp'=>DeviceProfil
 Dashboard::change('devices', $edit, 'admin');
 callApi('heartbeat', $profileBeat);
 $list = DeviceOverview::render(Request::create('/devices'));
+check(substr_count($list, '<th>') === 8 && !str_contains($list, '设备唯一标识') && !str_contains($list, 'SIM 卡 / 备注'), 'eight device columns');
 check(str_contains($list, '<dialog id="sf-edit"') && str_contains($list, 'data-edit-url='), 'device edit dialog');
-check(str_contains($list, 'Counter 1') && str_contains($list, '98****1234') && str_contains($list, 'Main') &&
-    !str_contains($list, '9800001234') && !str_contains($current()->device_profile, '9812345678'), 'masked SIM profile persists');
+check(str_contains($list, 'Counter 1') && !str_contains($list, '98****1234') && !str_contains($list, 'Main') &&
+    !str_contains($list, '9800001234') && !str_contains($current()->device_profile, '9812345678'), 'SIM details hidden from list');
 check(str_contains(DeviceOverview::render(Request::create('/devices', 'GET', ['edit'=>$id])), 'Spare'), 'edit both SIM slots');
 $profileBeat['cards'][0]['subscription'] = 14;
 callApi('heartbeat', $profileBeat);
@@ -103,7 +104,7 @@ $slot = $slots()[0];
 check($slot['pending'] === '9812345678' && DeviceProfile::number($slot) === '9800001234' &&
     $slot['note'] === 'Main' && $current()->revision == 3, 'manual number and notes preserved pending review');
 $list = DeviceOverview::render(Request::create('/devices'));
-check(str_contains($list, '新号码待确认') && str_contains($list, 'Main') && !str_contains($list, '9812345678'), 'pending notice masked');
+check(str_contains($list, '新号码待确认') && !str_contains($list, 'Main') && !str_contains($list, '9812345678'), 'pending notice masked');
 $form = DeviceOverview::render(Request::create('/devices', 'GET', ['edit'=>$id]));
 check(str_contains($form, '保留原号码 · 9800001234') && str_contains($form, '使用新号码 · 9812345678'), 'explicit number choices');
 $decide = function ($choice) use ($current, $edit) {

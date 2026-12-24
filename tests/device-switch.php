@@ -39,7 +39,7 @@ $key = $two->secret;
 check(callApi('heartbeat', ['accepted'=>0])->status() === 200 && $row($two)->online, 'second owner online');
 $view = fn ($params) => DeviceOverview::render(Request::create('/devices','GET',$params));
 $list = $view([]);
-check(str_contains($list,'merchant-10') && str_contains($list,'merchant-20') && substr_count($list,$one->device_code) === 2, 'owner and device columns');
+check(str_contains($list,'merchant-10') && str_contains($list,'merchant-20') && !str_contains($list,$one->device_code), 'owners visible without device code');
 check(str_contains($view(['device'=>$one->id]),'A history') && !str_contains($view(['device'=>$two->id]),'A history'), 'history retained and isolated');
 $back = $bind(10);
 check($back->id === $one->id && $back->name === 'My device' && !$row($two)->online && $back->secret !== $one->secret, 'switch back restores original record with new credentials');

@@ -15,7 +15,7 @@ final class DeviceOverview
         $type = $request->query('type', 'sms');
         $id = $request->query('device');
         $device = null;
-        $devices = DB::table('sfs_devices')->select('id', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version', 'sims', 'device_profile', 'fingerprint', 'owner_name');
+        $devices = DB::table('sfs_devices')->select('id', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version', 'device_profile', 'owner_name');
         $devices->selectRaw('CASE WHEN secret IS NULL AND installation_hash IS NOT NULL THEN 1 ELSE 0 END AS signed_out');
         $ownerColumn = config('sms-forwarder.owner_column');
         if ($ownerColumn) {
@@ -24,7 +24,7 @@ final class DeviceOverview
         if ($request->has('edit')) {
             $edit = $request->query('edit');
             abort_unless(is_string($edit) && Str::isUuid($edit), 404);
-            $device = $devices->where('id', $edit)->where('status', 'active')->first();
+            $device = $devices->addSelect('sims')->where('id', $edit)->where('status', 'active')->first();
             abort_unless($device, 404);
             $profile = DeviceProfile::read($device);
             $carriers = array_column(json_decode($device->sims ?: '[]', true), 'carrier', 'slot');

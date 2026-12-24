@@ -3,6 +3,44 @@
 #sf-edit::backdrop{background:rgba(19,32,54,.46)}
 #sf-edit label{white-space:normal;overflow-wrap:anywhere}
 #sf-edit legend{float:none;width:auto}
+#sf-edit.sf-app-dialog{padding:0;overflow:hidden;color:#20364f;max-height:92vh;max-height:92dvh}
+#sf-edit.sf-app-dialog[open],#sf-edit.sf-app-dialog [data-edit-body],#sf-edit [data-apps]{display:flex;flex-direction:column;min-height:0;margin:0}
+#sf-edit.sf-app-dialog[open]{margin:auto}
+#sf-edit.sf-app-dialog>div:first-child{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;margin:0!important;flex:none}
+#sf-edit.sf-app-dialog h4{margin:0;font-size:18px;font-weight:600}
+#sf-edit.sf-app-dialog [role=alert]:not(:empty){padding:0 20px 10px;color:#ae2936}
+#sf-edit .sf-app-scroll{background:#f2f6fa;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px;font-size:14px;line-height:1.45}
+#sf-edit .sf-app-scroll section{display:block;background:white;border-radius:12px;padding:13px 16px;margin:0 0 9px}
+#sf-edit .sf-app-scroll>section:last-child{margin:0}
+#sf-edit [data-options]{border:0;padding:0;margin:0;min-width:0}
+#sf-edit [data-apps] label{margin:0;color:inherit;font-size:14px;cursor:pointer}
+#sf-edit [data-apps] input{accent-color:#239edd;vertical-align:middle}
+#sf-edit [data-apps] strong{font-size:15px;font-weight:600;overflow-wrap:anywhere}
+#sf-edit [data-apps] small,#sf-edit .sf-empty-apps{font-size:13px;color:#5d7187;line-height:1.5}
+#sf-edit .sf-toggle small,#sf-edit [data-default-note]:not([hidden]){display:block;margin-top:4px}
+#sf-edit .sf-toggle,#sf-edit .sf-mode,#sf-edit .sf-types,#sf-edit .sf-search,#sf-edit .sf-app-row,#sf-edit .sf-package-label{display:flex;align-items:center;gap:8px 14px}
+#sf-edit .sf-toggle,#sf-edit .sf-package-label{justify-content:space-between}
+#sf-edit .sf-mode,#sf-edit .sf-types{flex-wrap:wrap}
+#sf-edit .sf-mode strong{margin-right:auto}
+#sf-edit .sf-types{margin-top:10px;border-top:1px solid #e8eef4;padding-top:10px;color:#506780}
+#sf-edit .sf-toggle input[role=switch]{appearance:none;flex:none;width:44px;height:25px;margin:0;padding:3px;border:0;border-radius:16px;background:#cad4df;cursor:pointer;box-sizing:border-box}
+#sf-edit .sf-toggle input[role=switch]::before{content:"";display:block;border-radius:50%;background:white;width:19px;height:19px;box-shadow:0 1px 3px #182f4826}
+#sf-edit .sf-toggle input[role=switch]:checked{background:#239edd}
+#sf-edit .sf-toggle input[role=switch]:checked::before{transform:translateX(19px)}
+#sf-edit [data-apps] input:disabled{cursor:default;opacity:.63}
+#sf-edit [data-apps] input:focus-visible{outline:2px solid #156898;outline-offset:2px}
+#sf-edit .sf-search{margin:12px 0;gap:8px}
+#sf-edit .sf-search input{min-width:0;flex:1}
+#sf-edit .sf-search select{width:auto;flex:none}
+#sf-edit .sf-results{max-height:195px;overflow:auto;border:1px solid #e1e9ef;border-radius:8px}
+#sf-edit .sf-app-row{padding:9px 12px;border-bottom:1px solid #edf2f6}
+#sf-edit .sf-app-kind{margin-left:auto;white-space:nowrap}
+#sf-edit .sf-empty-apps{text-align:center;padding:16px}
+#sf-edit .sf-package-label{padding:12px 0 6px}
+#sf-edit .sf-actions{display:flex;justify-content:flex-end;gap:10px;flex:none;padding:12px 18px;border-top:1px solid #e4ebf3}
+#sf-edit .sf-actions button{min-width:82px;border-radius:8px;margin:0!important}
+#sf-edit .sf-actions .btn-primary{background:#168ed0!important;border-color:#168ed0!important;color:white}
+@media(max-width:520px){#sf-edit .sf-mode strong{width:100%}#sf-edit .sf-app-scroll{padding:9px}#sf-edit .sf-app-scroll section{padding:12px}}
 </style>
 <dialog id="sf-edit" aria-labelledby="sf-edit-title">
 <div class="d-flex justify-content-between align-items-center mb-2">
@@ -32,6 +70,7 @@
             options.disabled = packages.disabled = inherit;
             form.querySelector('[data-default-note]').hidden = !inherit;
             const selected = values();
+            form.querySelector('[data-count]').textContent = selected.size + ' / 50';
             let visible = 0;
             for (const box of boxes) {
                 const row = box.closest('[data-kind]');
@@ -55,7 +94,7 @@
             update();
         });
         update();
-        query.focus();
+        form.querySelector('input[name=mode]:checked').focus({preventScroll:true});
     }
     let loading, saving = false;
     dialog.closest('#sf-devices').addEventListener('click', async event => {
@@ -65,6 +104,7 @@
         error.textContent = '';
         body.textContent = '正在读取设备信息…';
         dialog.querySelector('#sf-edit-title').textContent = button.hasAttribute('data-app-button') ? '应用管理' : '编辑设备';
+        dialog.classList.toggle('sf-app-dialog', button.hasAttribute('data-app-button'));
         dialog.showModal();
         try {
             const response = await fetch(button.dataset.editUrl, {headers, signal:controller.signal});
