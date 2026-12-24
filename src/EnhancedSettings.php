@@ -13,7 +13,7 @@ final class EnhancedSettings
 
     public static function parse(array $input): array
     {
-        $rules = ['revision'=>'required|integer|min:0', 'packages'=>'nullable|string|max:4096'];
+        $rules = ['sync'=>'sometimes|boolean', 'revision'=>'required|integer|min:0', 'packages'=>'nullable|string|max:4096'];
         foreach ([...self::FEATURES, 'user_apps', 'system_apps'] as $key) {
             $rules[$key] = 'required|boolean';
         }
@@ -22,7 +22,7 @@ final class EnhancedSettings
         $packages = array_values(array_unique(array_filter(array_map('trim', preg_split('/\R/', $data['packages'] ?? '')), 'strlen')));
         unset($data['revision'], $data['packages']);
         $data = array_map('boolval', $data);
-        if ($data['preload'] && !$data['user_apps'] && !$data['system_apps']) {
+        if (($data['preload'] || !empty($data['sync'])) && !$data['user_apps'] && !$data['system_apps']) {
             throw ValidationException::withMessages(['preload'=>'请至少选择一类应用']);
         }
         if (($data['dismiss'] && !$packages) || count($packages)>50) {

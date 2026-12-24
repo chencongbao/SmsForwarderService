@@ -23,7 +23,7 @@ class Api
             abort_unless($r->isSecure() && strcasecmp($r->getSchemeAndHttpHost(), Hub::url()) === 0, 403);
             abort_unless($r->isJson() && ! $r->getQueryString(), 415);
             $body = $r->getContent();
-            abort_if(strlen($body) > 65536, 413);
+            abort_if(strlen($body) > ($op === 'apps' ? 1048576 : 65536), 413);
             if ($op === 'register') {
                 $data = json_decode($body, true);
                 abort_unless(is_array($data), 422);

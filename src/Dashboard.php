@@ -24,7 +24,16 @@ class Dashboard
     {
         $this->guard($page);
 
-        if ($page === 'devices' && (request()->has('edit') || request()->has('presence')) && request()->expectsJson()) {
+        if ($page === 'devices' && request()->has('apps') && request()->expectsJson()) {
+            $a = Hub::validate(request()->query(), ['apps'=>'required|uuid']);
+            return response()->json(['html'=>DeviceApps::render($a['apps'])])->header('Cache-Control','private, no-store');
+        }
+        if ($page === 'devices' && request()->has('presence') && request()->expectsJson()) {
+            $params = Hub::validate(request()->query(), ['ids'=>'sometimes|array|max:30', 'ids.*'=>'required|uuid']);
+            return response()->json(Presence::snapshot($params['ids'] ?? []))
+                ->header('Cache-Control', 'private, no-store');
+        }
+        if ($page === 'devices' && request()->has('edit') && request()->expectsJson()) {
             return response()->json(['html' => DeviceOverview::render(request())])
                 ->header('Cache-Control', 'private, no-store');
         }
@@ -75,6 +84,10 @@ class Dashboard
     {
         $this->guard($page);
         abort_unless(hash_equals($r->session()->token(), (string) $r->input('_token')), 419);
+        if ($page === 'devices' && $r->input('action') === 'apps') {
+            DeviceApps::save($r->all(), (int) Admin::user()->getKey());
+            return response()->json(['saved'=>true]);
+        }
         if (in_array($page, ['rules', 'channels', 'general', 'enhanced'], true)) {
             abort_unless(($page === 'general') === ($r->input('action') === 'general'), 422);
             try {

@@ -38,6 +38,18 @@ final class Presence
         return true;
     }
 
+    public static function snapshot(array $ids): array
+    {
+        $rows = DB::table('sfs_devices')->whereIn('id', $ids)
+            ->select('id', 'status', 'online', 'last_seen')
+            ->selectRaw('CASE WHEN secret IS NULL AND installation_hash IS NOT NULL THEN 1 ELSE 0 END AS signed_out')->get();
+        $states = [];
+        foreach ($rows as $row) {
+            $states[$row->id] = ['label' => self::label($row), 'last' => $row->last_seen];
+        }
+        return ['states' => (object) $states, 'html' => view('sfs::presence-alerts', ['alerts'=>self::alerts()])->render()];
+    }
+
     public static function alerts()
     {
         return DB::table('sfs_logs as l')->join('sfs_devices as d', 'd.id', '=', 'l.device_id')

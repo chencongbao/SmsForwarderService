@@ -16,7 +16,7 @@ final class DeviceBinding
         abort_unless($request->user() && app()->bound(DeviceOwner::class), 403);
         $data = Hub::validate($request->all(), ['installation' => 'required|string|regex:/^[a-f0-9]{64}$/D', 'model' => 'required|string|max:48']);
 
-        [$response, $offline] = DB::transaction(function () use ($request, $data) {
+        return DB::transaction(function () use ($request, $data) {
             $column = config('sms-forwarder.owner_column');
             $ownerId = (int) $request->user()->id;
             $username = app(DeviceOwner::class)->lockName($ownerId);
@@ -41,16 +41,12 @@ final class DeviceBinding
             $others = DB::table('sfs_devices')->where('fingerprint', $fingerprint)
                 ->where('id', '<>', $id)->where('status', 'active')
                 ->where(fn ($q) => $q->whereNotNull('secret')->orWhere('online', true))
-                ->lockForUpdate()->get(['id', 'online']);
-            $offline = [];
+                ->lockForUpdate()->get(['id']);
             foreach ($others as $old) {
                 DB::table('sfs_devices')->where('id', $old->id)->update([
                     'online' => false, 'secret' => null, 'accepted' => 0, 'updated_at' => now(),
                 ]);
                 Hub::audit('owner.switched', $old->id, 'system');
-                if ($old->online) {
-                    $offline[] = $old->id;
-                }
             }
             $secret = bin2hex(random_bytes(32));
             $name = $device->name ?? mb_substr($username.' · '.$data['model'], 0, 80);
@@ -65,15 +61,10 @@ final class DeviceBinding
             }
             Hub::audit('owner.login', $id, 'owner:'.$ownerId);
 
-            return [(new JsonResponse(['code' => 200, 'data' => [
+            return (new JsonResponse(['code' => 200, 'data' => [
                 'id' => $id, 'name' => $name, 'secret' => $secret, 'username' => $username,
                 'device_code' => strtoupper(substr($fingerprint, 0, 16)),
-            ]]))->header('Cache-Control', 'no-store'), $offline];
+            ]]))->header('Cache-Control', 'no-store');
         }, 3);
-        foreach ($offline as $previous) {
-            Hub::notify(new Events\DeviceOffline($previous));
-        }
-
-        return $response;
     }
 }

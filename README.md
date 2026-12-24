@@ -20,20 +20,27 @@ Laravel 9 / PHP 8.1+ / Dcat Admin 2。独立 Composer 包，不依赖支付模�
 
 默认支持独立配对和二维码。可选账号登录由宿主绑定 DeviceOwner 接口，lockName 在事务中锁定并校验账号，active 校验存量设备所有者。宿主将已经通过身份认证和限流的 POST 路由指向 DeviceBinding::bind。未绑定账号适配器时，拒绝账号绑定和已有账号设备的访问。包不读取宿主用户表或处理订单。
 
-所有设备共用短信、通话、应用规则与发送通道。通话仅在手机筛选。手机需要确认对应来源及接收方。启用高级通道参数需 managed_version 3 或更高，不兼容的旧设备会停用上报。检查配置只校验字段，不发送真实消息。设备配置单独控制心跳及重试，修改时保留宿主自定义字段。
+所有设备共用短信、通话、应用规则与发送通道。通话仅在手机筛选。手机需要确认对应来源及接收方。启用高级通道参数需 managed_version 3 或更高，不兼容的旧设备会停用上报。检查配置只校验字段，不发送真实消息。设备配置单独控制重试，修改时保留宿主自定义字段。
 
 在系统设置填写 API 的 HTTPS 根地址（无路径），或配置 SMS_FORWARDER_URL，默认 APP_URL。反代必须传递正确 host 和协议，宿主 API 白名单需允许该域名。请关闭对这三个 API 的请求体、响应体和认证头记录，不在生产开启调试。手机端填相同域名申请，管理员对照手机输入八位配对码；或后台生成有效期五分钟的单次二维码，手机扫码后确认域名。可关闭公开申请，仅用二维码。
 
-来源授权默认空。设备配置中启用后，手机同步并确认具体规则，另需开启对应系统权限和客户端转发开关。修改配置会立即使旧授权失效。SIM 页面仅展示卡槽、运营商，不采集卡号和手机号。默认每 15 分钟心跳，Android 省电可能推迟。每 5 分钟执行 sms-forwarder:maintain，默认 45 分钟离线、24 小时清理待审核设备、30 天清理消息和日志。设备撤销后旧密钥失效，已保存历史记录按保留期清理。
+来源授权默认空。设备配置中启用后，手机同步并确认具体规则，另需开启对应系统权限和客户端转发开关。修改配置会立即使旧授权失效。设备页可在授权后同步本机号码。新版 Android 前台服务每 60 秒发送心跳，系统休眠、断网或限制后台运行可能造成延迟。最后心跳满 3 分钟显示异常，满 5 分钟离线。管理后台每 30 秒刷新当前页状态，显示最近 24 小时内最新 20 条离线告警和恢复通知。退出与切换账号不产生故障告警。宿主应每分钟运行 Laravel 调度，执行 sms-forwarder:maintain，清理超过 24 小时的待审核设备及超过保留期的消息和日志。上线时同步更新服务包和路由缓存，并确认设备已升级，旧版 15 分钟心跳会导致误报。设备撤销后旧密钥失效，已保存历史记录按保留期清理。
 
 ## 协议 v1
 
-POST /api/sms-forwarder/v1/{register,heartbeat,message}，application/json，最大 64 KiB。register 提交 id (UUID)、name、secret（手机生成 32 字节随机数的小写十六进制字符串）、可选 token。必须经 HTTPS，禁用重定向。服务端加密保存设备密钥和消息正文。返回 pending 或 active。配对码为 HMAC-SHA256(secret, "pair:"+id) 前八位十六进制大写。
+POST /api/sms-forwarder/v1/{register,heartbeat,pulse,logout,message,apps}，application/json，应用清单请求最大 1 MiB，其余请求最大 64 KiB。register 提交 id (UUID)、name、secret（手机生成 32 字节随机数的小写十六进制字符串）、可选 token。必须经 HTTPS，禁用重定向。服务端加密保存设备密钥和消息正文。返回 pending 或 active。配对码为 HMAC-SHA256(secret, "pair:"+id) 前八位十六进制大写。
 
-其他请求带 X-Device、X-Time（秒）、X-Nonce（每次新 UUID）、X-Signature。签名为 HMAC-SHA256，以 secret 文本为键，依次用 LF 拼接 POST、完整绝对路径（无域名和查询参数）、id、时间、nonce、原始 body 的 SHA256 小写十六进制，无尾换行。容差 300 秒。heartbeat 携带 accepted 版本（未确认填 0）、battery、network、version、sims，响应含 status、revision、enabled 和 rules。message 携带 message_id（重试不变）、type、source、content、received_at（秒）、revision，可选 title / slot。按设备和消息 UUID 在保留期内去重。示例见 tests/run.php。
+其他请求带 X-Device、X-Time（秒）、X-Nonce（每次新 UUID）、X-Signature。签名为 HMAC-SHA256，以 secret 文本为键，依次用 LF 拼接 POST、完整绝对路径（无域名和查询参数）、id、时间、nonce、原始 body 的 SHA256 小写十六进制，无尾换行。容差 300 秒。heartbeat 携带 accepted 版本（未确认填 0）、battery、network、version、sims，响应含 status、revision、enabled 和 rules。响应包含 pulse=true 时启用轻量签名心跳 pulse 和退出 logout，二者请求体均为 {}。退出成功后原密钥失效。message 携带 message_id（重试不变）、type、source、content、received_at（秒）、revision，可选 title / slot。按设备和消息 UUID 在保留期内去重。示例见 tests/run.php。
 
 事件位于 Chencongbao\\SmsForwarderService\\Events。SmsReceived、NotificationReceived 提供 deviceId、messageId、payload；DeviceOnline、DeviceOffline 提供 deviceId。在事务完成后同步派发。监听失败记录 listener.failed，不自动重放；消费者须独立保证幂等和对账。设备声明的消息不是付款凭证。
 
 ## 测试与回退
 
 安装开发依赖后运行 composer test，使用临时配置和内存 SQLite，不读取宿主业务库。上线前另行验证 MySQL、权限、HTTPS、调度、设备离线与撤销。出现未授权上报、计数不符或异常流量时先停用入口并撤销绑定。卸载时先备份、停用调度和移除开发工具中的菜单接入，再移除 Composer 依赖并重建缓存。保留数据表和 APP_KEY，迁移 down 会删除全部包数据，不可直接在业务库试跑。
+
+
+### 设备应用管理
+
+升级时先应用 000007 迁移创建 sfs_device_apps，再刷新服务包和路由缓存。设备列表的应用管理默认跟随全局增强设置。选择单独设置后，应用清单同步、应用类型、本地预加载和通知清除范围以该绑定的配置为准。恢复全局仅移除配置覆盖，保留最后一次已授权的清单。
+
+清单同步默认关闭。启用后，手机用户在设置的设备信息页预览应用名称、包名和类型，每次明确确认后通过签名 apps 请求上传。后台只保存最近一份加密清单。切换金主后使用独立绑定。通知清除仍需机主核对。回滚时先恢复兼容的服务包并停用新接口，保留数据表以免丢失单独配置和清单。

@@ -20,6 +20,43 @@
     const body = dialog.querySelector('[data-edit-body]');
     const error = dialog.querySelector('[role=alert]');
     const headers = {Accept:'application/json'};
+    function setupApps(form) {
+        const options = form.querySelector('[data-options]');
+        const query = form.querySelector('[data-query]');
+        const filter = form.querySelector('[data-filter]');
+        const boxes = [...form.querySelectorAll('[data-package]')];
+        const packages = form.elements.packages;
+        const values = () => new Set(packages.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean));
+        function update() {
+            const inherit = form.elements.mode.value === 'global';
+            options.disabled = packages.disabled = inherit;
+            form.querySelector('[data-default-note]').hidden = !inherit;
+            const selected = values();
+            let visible = 0;
+            for (const box of boxes) {
+                const row = box.closest('[data-kind]');
+                const show = (!filter.value || filter.value === row.dataset.kind) &&
+                    row.textContent.toLowerCase().includes(query.value.trim().toLowerCase());
+                row.style.setProperty('display',show?'flex':'none','important');
+                if (show) visible++;
+                box.disabled = inherit || !box.dataset.package.includes('.');
+                box.checked = selected.has(box.dataset.package);
+            }
+            form.querySelector('[data-empty]').hidden = visible > 0;
+        }
+        form.addEventListener('input', event => {
+            const box = event.target;
+            if (box.dataset.package) {
+                const selected = values();
+                if (box.checked) selected.add(box.dataset.package);
+                else selected.delete(box.dataset.package);
+                packages.value = [...selected].join('\n');
+            }
+            update();
+        });
+        update();
+        query.focus();
+    }
     let loading, saving = false;
     dialog.closest('#sf-devices').addEventListener('click', async event => {
         const button = event.target.closest('[data-edit-url]');
@@ -27,6 +64,7 @@
         const controller = loading = new AbortController();
         error.textContent = '';
         body.textContent = '正在读取设备信息…';
+        dialog.querySelector('#sf-edit-title').textContent = button.hasAttribute('data-app-button') ? '应用管理' : '编辑设备';
         dialog.showModal();
         try {
             const response = await fetch(button.dataset.editUrl, {headers, signal:controller.signal});
@@ -35,7 +73,9 @@
             if (controller.signal.aborted) return;
             if (!data.html) throw new Error();
             body.innerHTML = data.html;
-            body.querySelector('#sf-name').focus();
+            const apps = body.querySelector('[data-apps]');
+            if (apps) setupApps(apps);
+            else body.querySelector('#sf-name').focus();
         } catch (e) {
             if (!controller.signal.aborted) body.textContent = '读取失败，请关闭后重试。';
         }
@@ -63,7 +103,7 @@
                 return;
             }
             if (response.status === 422) {
-                error.textContent = '请检查设备名称、号码和号码覆盖选项。';
+                error.textContent = form.hasAttribute('data-apps') ? '请检查应用类型与包名，开启通知清除时至少选择一个应用，最多 50 个。' : '请检查设备名称、号码和号码覆盖选项。';
                 return;
             }
             if (!response.ok || !(await response.json()).saved) throw new Error();

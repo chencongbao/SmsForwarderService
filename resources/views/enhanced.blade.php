@@ -3,6 +3,7 @@
 <input type="hidden" name="enhanced_revision" value="{{ $g['revision'] }}">
 @foreach([
  'preload'=>['启动时异步获取已安装 App 列表','按所选类型在手机本地加载应用名称和包名，不上传应用列表。'],
+ 'sync'=>['允许同步应用列表','手机用户逐次预览并授权后，发送所选类型的应用名称、包名和类型。'],
  'dismiss'=>['额外消除应用通知','仅匹配下方包名的普通应用。机主核对后清除当前可移除的通知，不自动清除新通知。']
 ] as $key=>$item)
 <label class="line"><span>{{ $item[0] }}<small>{{ $item[1] }}</small></span>

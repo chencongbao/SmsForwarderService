@@ -150,6 +150,26 @@ class ForwardRulesTest extends TestCase
             'days' => [1], 'start' => '22:00', 'end' => '06:00'];
     }
 
+    public function test_device_app_override_is_sent_and_global_can_be_restored(): void
+    {
+        $class = \Chencongbao\SmsForwarderService\DeviceApps::class;
+        $read = fn () => $this->api('heartbeat',['accepted'=>0,'enhanced_support'=>['preload','dismiss']])->getData(true);
+        $save = function ($mode) use ($class) {
+            preg_match('/name="stamp" value="([0-9a-f]+)"/', $class::render($this->id), $matches);
+            $class::save(['id'=>$this->id, 'mode'=>$mode, 'stamp'=>$matches[1], 'sync'=>1,
+                'preload'=>1, 'system_apps'=>1, 'dismiss'=>1, 'packages'=>'org.example.app'], 1);
+        };
+        $before = $read();
+        $save('custom');
+        $after = $read();
+        $this->assertTrue($after['app_inventory']['system_apps']);
+        $this->assertFalse($after['app_inventory']['user_apps']);
+        $this->assertSame(['org.example.app'], $after['policy']['enhanced']['packages']);
+        $this->assertSame($before['revision'], $after['revision']);
+        $save('global');
+        $this->assertSame($before['app_inventory'], $read()['app_inventory']);
+    }
+
     public function test_enhanced_sync_is_independent_and_filtered(): void
     {
         $input = ['revision'=>0,'bluetooth'=>true,'gps'=>true,'sms_command'=>true,'proximity'=>true,

@@ -69,7 +69,7 @@ class Hub
 
     public static function signed(string $op, string $body, string $id, string $timestamp, string $nonce, string $signature): array
     {
-        abort_unless(in_array($op, ['heartbeat', 'message', 'pulse', 'logout'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
+        abort_unless(in_array($op, ['heartbeat', 'message', 'pulse', 'logout', 'apps'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
         $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature) {
             $d = DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first();
             abort_unless($d && $d->secret, 401);
@@ -94,6 +94,9 @@ class Hub
                 self::audit('logout', $id);
                 return [['status' => 'logged_out'], null];
             }
+            if ($op === 'apps') {
+                return [DeviceApps::receive($id, $data), null];
+            }
             if ($op === 'pulse') {
                 return [['ok' => true], Presence::touch($d) ? new Events\DeviceOnline($id) : null];
             }
@@ -102,9 +105,12 @@ class Hub
             if ($op === 'heartbeat') {
                 $a = self::validate($data, ['battery' => 'nullable|integer|min:0|max:100', 'network' => 'nullable|string|max:32', 'version' => 'nullable|string|max:64', 'sims' => 'sometimes|array|max:4', 'sims.*' => 'array:slot,carrier', 'sims.*.slot' => 'required|integer|between:0,3', 'sims.*.carrier' => 'nullable|string|max:64', 'accepted' => 'required|integer|min:0']);
                 $a['sims'] = json_encode($a['sims'] ?? []);
+                $enhanced = DeviceApps::effective($id, $policy['enhanced'] ?? []);
+                if ($enhanced) $policy['enhanced'] = $enhanced;
                 $config = Forwarding::heartbeat($d, $data, $policy, $rules);
                 $a += DeviceProfile::sync($d, $data);
                 $config['device_profile'] = true;
+                $config['app_inventory'] = DeviceApps::scope($id, $enhanced);
                 $a['accepted'] = $config['enabled'] && (int) $a['accepted'] === (int) $d->revision ? $d->revision : 0;
                 return [$config, Presence::touch($d, $a) ? new Events\DeviceOnline($id) : null];
             }
