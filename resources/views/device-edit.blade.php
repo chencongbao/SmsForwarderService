@@ -1,5 +1,4 @@
-<div class="card mx-auto" style="max-width:760px"><div class="card-body">
-<h4>编辑设备</h4>
+
 <form method="post" action="{{ admin_url('sms-forwarder/devices') }}" autocomplete="off">
 @csrf
 <input type="hidden" name="action" value="edit">
@@ -11,16 +10,24 @@
 @php($slot = $profile['slots'][$i] ?? [])
 <fieldset class="border-top mt-2 pt-2">
 <legend style="font-size:16px">SIM{{ $i+1 }} · {{ $carriers[$i] ?? '暂无运营商信息' }}</legend>
-@if(!empty($slot['changed']))
-<label class="text-warning"><input type="checkbox" name="slots[{{ $i }}][confirm]" value="1" required> 卡槽订阅已变化，旧号码和备注已停用。我已核对当前卡槽。</label>
-@endif
+@if(!empty($slot['pending']))
+<div class="p-2 mb-1 rounded bg-light">
+<strong>检测到新号码</strong>
+<p class="mb-1">请选择是否覆盖当前号码，备注保持不变。</p>
+<label class="d-block"><input type="radio" name="slots[{{ $i }}][decision]" value="keep" required> 保留原号码 · {{ \Chencongbao\SmsForwarderService\DeviceProfile::number($slot) }}</label>
+<label class="d-block"><input type="radio" name="slots[{{ $i }}][decision]" value="replace" required> 使用新号码 · {{ $slot['pending'] }}</label>
+<div>备注 · {{ ($slot['note'] ?? '') ?: '—' }}</div>
+</div>
+@else
 <div class="row"><div class="col-md-6">
 <label for="phone-{{ $i }}">手填号码（留空使用自动号码）</label>
 <input class="form-control" type="tel" id="phone-{{ $i }}" pattern="[+]?[0-9]{4,20}" title="请输入 4 到 20 位数字，可带 + 号" name="slots[{{ $i }}][manual]" value="{{ $slot['manual'] ?? '' }}" placeholder="{{ ($slot['auto'] ?? '') ?: '未读取到号码' }}">
 </div><div class="col-md-6">
 <label for="note-{{ $i }}">备注</label>
 <input class="form-control" id="note-{{ $i }}" maxlength="80" name="slots[{{ $i }}][note]" value="{{ $slot['note'] ?? '' }}">
-</div></div></fieldset>
+</div></div>
+@endif
+</fieldset>
 @endforeach
-<div class="mt-3"><button class="btn btn-primary">保存</button> <a class="btn btn-light" href="{{ admin_url('sms-forwarder/devices?iframe_tab_child=1') }}">取消</a></div>
-</form></div></div>
+<div class="mt-3 text-right"><button type="button" class="btn btn-light mr-1" data-dismiss-edit>取消</button><button type="submit" class="btn btn-primary">保存</button></div>
+</form>

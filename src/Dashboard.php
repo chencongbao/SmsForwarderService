@@ -24,6 +24,11 @@ class Dashboard
     {
         $this->guard($page);
 
+        if ($page === 'devices' && request()->has('edit') && request()->expectsJson()) {
+            return response()->json(['html' => DeviceOverview::render(request())])
+                ->header('Cache-Control', 'private, no-store');
+        }
+
         if ($page === 'enhanced') {
             return redirect(admin_url('sms-forwarder/general').'#sf-enhanced');
         }
@@ -130,6 +135,10 @@ class Dashboard
             return response($this->render($content, $page, base64_encode($svg))->render())->header('Cache-Control', 'private, no-store');
         } else {
             self::change($page, $r->only('id', 'action', 'code', 'sms', 'notification', 'enabled', 'name', 'slots', 'stamp'), $actor);
+        }
+
+        if ($page === 'devices' && $r->input('action') === 'edit' && $r->expectsJson()) {
+            return response()->json(['saved' => true]);
         }
 
         return redirect()->route('sfs.show', ['page' => $page]);

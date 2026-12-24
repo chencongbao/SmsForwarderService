@@ -92,13 +92,66 @@ $edit = ['id'=>$id, 'action'=>'edit', 'name'=>'Counter 1', 'stamp'=>DeviceProfil
 Dashboard::change('devices', $edit, 'admin');
 callApi('heartbeat', $profileBeat);
 $list = DeviceOverview::render(Request::create('/devices'));
+check(str_contains($list, '<dialog id="sf-edit"') && str_contains($list, 'data-edit-url='), 'device edit dialog');
 check(str_contains($list, 'Counter 1') && str_contains($list, '98****1234') && str_contains($list, 'Main') &&
     !str_contains($list, '9800001234') && !str_contains($current()->device_profile, '9812345678'), 'masked SIM profile persists');
 check(str_contains(DeviceOverview::render(Request::create('/devices', 'GET', ['edit'=>$id])), 'Spare'), 'edit both SIM slots');
 $profileBeat['cards'][0]['subscription'] = 14;
 callApi('heartbeat', $profileBeat);
-$slot = DeviceProfile::read($current())['slots'][0];
-check($slot['changed'] && !isset($slot['manual'], $slot['note']) && $current()->revision == 3, 'SIM swap isolates previous notes without changing rules');
+$slots = fn () => DeviceProfile::read($current())['slots'];
+$slot = $slots()[0];
+check($slot['pending'] === '9812345678' && DeviceProfile::number($slot) === '9800001234' &&
+    $slot['note'] === 'Main' && $current()->revision == 3, 'manual number and notes preserved pending review');
+$list = DeviceOverview::render(Request::create('/devices'));
+check(str_contains($list, '新号码待确认') && str_contains($list, 'Main') && !str_contains($list, '9812345678'), 'pending notice masked');
+$form = DeviceOverview::render(Request::create('/devices', 'GET', ['edit'=>$id]));
+check(str_contains($form, '保留原号码 · 9800001234') && str_contains($form, '使用新号码 · 9812345678'), 'explicit number choices');
+$decide = function ($choice) use ($current, $edit) {
+    $request = $edit;
+    $request['stamp'] = DeviceProfile::stamp($current());
+    $request['slots'] = [['decision'=>$choice, 'note'=>'tamper', 'manual'=>'11111111'], []];
+    Dashboard::change('devices', $request, 'admin');
+};
+try {
+    $decide(null);
+    check(false, 'missing decision');
+} catch (HttpExceptionInterface $e) {
+    check($e->getStatusCode() === 422, 'require explicit decision');
+}
+$decide('keep');
+callApi('heartbeat', $profileBeat);
+check(!isset($slots()[0]['pending']) && DeviceProfile::number($slots()[0]) === '9800001234' &&
+    $slots()[0]['note'] === 'Main', 'keep suppresses repeated candidate');
+$profileBeat['cards'][0]['phone'] = '9822222222';
+$profileBeat['cards'][] = ['slot'=>1,'subscription'=>32,'phone'=>'9833333333'];
+callApi('heartbeat', $profileBeat);
+check($slots()[0]['pending'] === '9822222222' && DeviceProfile::number($slots()[1]) === '9833333333', 'new candidate and second slot');
+$stale = $edit;
+$stale['stamp'] = DeviceProfile::stamp($current());
+$stale['slots'][0]['decision'] = 'replace';
+$profileBeat['cards'][0]['phone'] = '9844444444';
+callApi('heartbeat', $profileBeat);
+try {
+    Dashboard::change('devices', $stale, 'admin');
+    check(false, 'stale candidate');
+} catch (HttpExceptionInterface $e) {
+    check($e->getStatusCode() === 409, 'reject stale candidate');
+}
+$decide('replace');
+check(DeviceProfile::number($slots()[0]) === '9844444444' && !isset($slots()[0]['pending']) &&
+    $slots()[0]['note'] === 'Main' && $slots()[1]['note'] === 'Spare', 'replace only selected number and preserve notes');
+$profileBeat['cards'][0]['subscription'] = 99;
+callApi('heartbeat', $profileBeat);
+check(!isset($slots()[0]['pending']), 'same number different subscription');
+unset($profileBeat['cards'][0]['phone'], $profileBeat['cards'][1]);
+callApi('heartbeat', $profileBeat);
+check(DeviceProfile::number($slots()[0]) === '9844444444' && DeviceProfile::number($slots()[1]) === '9833333333' &&
+    $slots()[0]['note'] === 'Main' && $slots()[1]['note'] === 'Spare', 'unreadable number and missing SIM retain both records');
+$profileBeat['cards'][0]['phone'] = '9855555555';
+callApi('heartbeat', $profileBeat);
+check($slots()[0]['pending'] === '9855555555' && DeviceProfile::number($slots()[0]) === '9844444444', 'automatic number changes require review');
+callApi('heartbeat', $beat + ['cards'=>[]]);
+check(!isset($slots()[0]['pending']) && DeviceProfile::number($slots()[0]) === '9844444444', 'empty slots cancel obsolete candidate only');
 try {
     Dashboard::change('devices', $edit, 'admin');
     check(false, 'stale edit');

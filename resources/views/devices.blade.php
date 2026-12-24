@@ -30,9 +30,10 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 @foreach([0,1] as $i)
 @php($slot = $profile['slots'][$i] ?? [])
 <div>SIM{{ $i+1 }} · {{ $carriers[$i] ?? '—' }} · {{ \Chencongbao\SmsForwarderService\DeviceProfile::masked($slot) }}
-@if(!empty($slot['changed']))
-<strong class="text-warning">卡槽变化，请核对</strong>
-@elseif(!empty($slot['note']))
+@if(!empty($slot['pending']))
+<strong class="text-warning">新号码待确认</strong>
+@endif
+@if(!empty($slot['note']))
 · {{ $slot['note'] }}
 @endif
 </div>
@@ -41,12 +42,13 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:132
 <td>{{ $item->status==='active' ? ($item->online?'在线':'离线') : ($item->status==='pending'?'待确认':'已撤销') }}</td>
 <td>{{ $item->battery===null?'—':$item->battery.'%' }}</td><td>{{ $item->network ?: '—' }}</td>
 <td>{{ $item->version ?: '—' }}</td><td>{{ $item->last_seen ?: '等待同步' }}</td>
-<td>@if($item->status==='active')<a class="sf-detail mr-2" href="{{ $url(['edit'=>$item->id]) }}">编辑</a>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
+<td>@if($item->status==='active')<button type="button" class="btn btn-link sf-detail p-0 mr-2" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑</button>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></td></tr>
 @empty
 <tr><td class="sf-empty" colspan="8">暂无设备</td></tr>
 @endforelse
 </tbody></table></div>
+@include('sfs::device-dialog')
 @else
 <div class="sf-head"><a class="sf-back" href="{{ $url([]) }}">
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>

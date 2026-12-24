@@ -36,14 +36,20 @@ final class DeviceProfile
                 $slot = $profile['slots'][$i] ?? [];
                 $card = $cards[$i] ?? [];
                 $sub = isset($card['subscription']) ? (int) $card['subscription'] : null;
-                // A subscription ID is scoped to this device. A different number is also a reason to review.
-                $numberChanged = !empty($slot['auto']) && !empty($card['phone']) && $slot['auto'] !== $card['phone'];
-                if ($numberChanged || (isset($slot['subscription']) && $slot['subscription'] !== $sub)) {
-                    $slot['changed'] = true;
-                    unset($slot['manual'], $slot['note']);
-                }
                 $slot['subscription'] = $sub;
-                $slot['auto'] = $card['phone'] ?? '';
+                unset($slot['changed']); // Legacy subscription-change flag.
+                $current = self::number($slot);
+                $incoming = $card['phone'] ?? '';
+                if ($incoming === '') {
+                    // Never offer a stale candidate when the card is absent or unreadable.
+                    unset($slot['pending']);
+                } elseif ($current === '' || $incoming === $current) {
+                    $slot['auto'] = $incoming;
+                    unset($slot['pending'], $slot['ignored']);
+                } elseif ($incoming !== ($slot['ignored'] ?? null)) {
+                    $slot['pending'] = $incoming;
+                    unset($slot['ignored']);
+                }
                 $profile['slots'][$i] = $slot;
             }
         }
@@ -59,27 +65,51 @@ final class DeviceProfile
     {
         $a = Hub::validate($data, [
             'name' => 'required|string|max:80', 'stamp' => 'required|string',
-            'slots' => 'required|array:0,1|size:2', 'slots.*' => 'array:manual,note,confirm',
+            'slots' => 'required|array:0,1|size:2', 'slots.*' => 'array:manual,note,decision',
             'slots.*.manual' => 'nullable|string|regex:/^[+]?[0-9]{4,20}$/D',
-            'slots.*.note' => 'nullable|string|max:80', 'slots.*.confirm' => 'nullable|in:1',
+            'slots.*.note' => 'nullable|string|max:80', 'slots.*.decision' => 'nullable|string|in:keep,replace',
         ]);
         abort_unless(hash_equals(self::stamp($device), $a['stamp']), 409, '设备信息已变化，请刷新后重试');
         $profile = self::read($device);
         foreach ([0, 1] as $i) {
             $slot = $profile['slots'][$i] ?? [];
             $input = $a['slots'][$i];
-            abort_if(!empty($slot['changed']) && empty($input['confirm']), 422, '请确认卡槽变化');
-            $slot['manual'] = $input['manual'] ?? '';
-            $slot['note'] = trim($input['note'] ?? '');
-            $slot['changed'] = false;
+            $decision = $input['decision'] ?? null;
+            if (!empty($slot['pending'])) {
+                abort_unless(in_array($decision, ['keep', 'replace'], true), 422, '请选择保留原号码或使用新号码');
+                if ($decision === 'replace') {
+                    $slot['auto'] = $slot['pending'];
+                    unset($slot['manual'], $slot['ignored']);
+                } else {
+                    $slot['ignored'] = $slot['pending'];
+                }
+                unset($slot['pending']);
+            } else {
+                abort_if($decision !== null, 409, '待确认号码已变化');
+                if (array_key_exists('manual', $input)) {
+                    $slot['manual'] = $input['manual'] ?? '';
+                    if (self::number($slot) !== self::number($profile['slots'][$i] ?? [])) {
+                        unset($slot['ignored']);
+                    }
+                }
+                if (array_key_exists('note', $input)) {
+                    $slot['note'] = trim($input['note'] ?? '');
+                }
+            }
+            unset($slot['changed']);
             $profile['slots'][$i] = $slot;
         }
         return ['name' => trim($a['name']), 'device_profile' => self::encode($profile)];
     }
 
+    public static function number(array $slot): string
+    {
+        return ($slot['manual'] ?? '') ?: ($slot['auto'] ?? '');
+    }
+
     public static function masked(array $slot): string
     {
-        $number = ($slot['manual'] ?? '') ?: ($slot['auto'] ?? '');
+        $number = self::number($slot);
         return $number === '' ? '未获取号码' : (strlen($number) >= 9 ? substr($number, 0, 2) : '').'****'.substr($number, -min(4, strlen($number)-2));
     }
 }
