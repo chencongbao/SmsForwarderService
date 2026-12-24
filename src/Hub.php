@@ -12,12 +12,15 @@ class Hub
     private static function configStamp(object $device, array $policy, array $enhanced): string
     {
         return hash('sha256', json_encode([
-            'runtime-v1', $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
+            'runlog-v1', $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
         ], JSON_THROW_ON_ERROR));
     }
 
     public static function audit(string $action, ?string $id = null, string $actor = 'device'): void
     {
+        if ($id && in_array($action, ['offline','recovered','logout','owner.switched'],true)) {
+            RunLog::system($id,$action);
+        }
         DB::table('sfs_logs')->insert(['action' => $action, 'device_id' => $id, 'actor' => $actor, 'created_at' => now()]);
     }
 
@@ -76,7 +79,7 @@ class Hub
 
     public static function signed(string $op, string $body, string $id, string $timestamp, string $nonce, string $signature): array
     {
-        abort_unless(in_array($op, ['heartbeat', 'message', 'pulse', 'logout', 'apps', 'diagnostics', 'runtime'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
+        abort_unless(in_array($op, ['heartbeat', 'message', 'pulse', 'logout', 'apps', 'diagnostics', 'runtime', 'runlog'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
         $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature) {
             $d = DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first();
             abort_unless($d && $d->secret, 401);
@@ -101,8 +104,12 @@ class Hub
                 self::audit('logout', $id);
                 return [['status' => 'logged_out'], null];
             }
+            if ($op === 'runlog') {
+                return [RunLog::receive($id,$data), null];
+            }
             if ($op === 'runtime') {
                 DeviceStatus::receive($id, $data);
+                RunLog::permissions($d,$data);
                 return [['ok'=>true], null];
             }
             if ($op === 'diagnostics') {
@@ -129,6 +136,7 @@ class Hub
                 $config['device_profile'] = true;
                 $config['diagnostics'] = true;
                 $config['runtime_status'] = true;
+                $config['run_log'] = true;
                 $config['app_inventory'] = DeviceApps::scope($id, $enhanced);
                 $a['accepted'] = $config['enabled'] && (int) $a['accepted'] === (int) $d->revision ? $d->revision : 0;
                 return [$config, Presence::touch($d, $a) ? new Events\DeviceOnline($id) : null];

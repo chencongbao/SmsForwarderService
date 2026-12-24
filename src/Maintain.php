@@ -31,7 +31,7 @@ class Maintain extends Command
         DB::table('sfs_nonces')->where('created_at', '<', now()->subMinutes(11))->delete();
         DB::table('sfs_tokens')->where('expires_at', '<', now())->delete();
         DB::table('sfs_devices')->where('status', 'pending')->where('created_at', '<', now()->subDay())->delete();
-        foreach (['messages', 'logs', 'diagnostics'] as $table) {
+        foreach (['messages', 'logs', 'diagnostics', 'run_logs'] as $table) {
             DB::table('sfs_'.$table)->where('created_at', '<', now()->subDays(max(1, config('sms-forwarder.retention_days'))))->delete();
         }
 

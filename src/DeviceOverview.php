@@ -11,7 +11,7 @@ final class DeviceOverview
 {
     public static function render(Request $request): string
     {
-        $tabs = ['sms' => '短信', 'call' => '通话', 'notification' => '应用', 'diagnostics' => '诊断'];
+        $tabs = ['sms' => '短信', 'call' => '通话', 'notification' => '应用', 'diagnostics' => '诊断', 'runlog' => '运行日志'];
         $type = $request->query('type', 'sms');
         $id = $request->query('device');
         $device = null;
@@ -36,7 +36,11 @@ final class DeviceOverview
             abort_unless(is_string($id) && Str::isUuid($id) && is_string($type) && isset($tabs[$type]), 404);
             $device = $devices->where('id', $id)->first();
             abort_unless($device, 404);
-            if ($type === 'diagnostics') {
+            if ($type === 'runlog') {
+                $rows = DB::table('sfs_run_logs')->where('device_id',$id)
+                    ->orderByDesc('occurred_at')->orderByDesc('id')
+                    ->simplePaginate(30,['occurred_at','kind','detail','created_at']);
+            } elseif ($type === 'diagnostics') {
                 $rows = DB::table('sfs_diagnostics')->where('device_id', $id)
                     ->orderByDesc('occurred_at')->orderByDesc('id')
                     ->simplePaginate(30, ['occurred_at','type','outcome','created_at']);

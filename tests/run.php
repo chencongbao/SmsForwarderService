@@ -165,6 +165,7 @@ $beat['accepted'] = 3;
 callApi('heartbeat', $beat);
 require __DIR__.'/diagnostics.php';
 require __DIR__.'/runtime.php';
+require __DIR__.'/runlog.php';
 check(callApi('message', array_replace($msg, ['source' => '10002']))->status() === 403, 'reject unlisted source');
 check(callApi('message', $msg)->getData()->duplicate === false && callApi('message', $msg)->getData()->duplicate === true, 'message idempotency');
 check(! str_contains(DB::table('sfs_messages')->value('payload'), '测试') && DB::table('sfs_devices')->value('secret') !== $key, 'encrypted storage');
@@ -231,10 +232,12 @@ foreach (Install::PAGES as $page => $name) {
 require __DIR__.'/device-switch.php';
 require __DIR__.'/device-apps.php';
 require __DIR__.'/presence.php';
+DB::table('sfs_run_logs')->update(['created_at'=>now()->subDays(31)]);
 DB::table('sfs_diagnostics')->update(['created_at' => now()->subDays(31)]);
 DB::table('sfs_messages')->update(['created_at' => now()->subDays(31)]);
 (new Maintain)->handle();
 check(!DB::table('sfs_diagnostics')->exists(), 'expired diagnostics removed');
+check(!DB::table('sfs_run_logs')->where('created_at','<',now()->subDays(30))->exists(),'expired run logs removed');
 check(DB::table('sfs_messages')->count() === 0 && DB::table('sfs_logs')->count() > 0, 'retention independent of current logs');
 foreach (array_reverse(glob(__DIR__.'/../database/migrations/*.php')) as $file) {
     (require $file)->down();

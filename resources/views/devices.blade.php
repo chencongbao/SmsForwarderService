@@ -124,7 +124,21 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 <a href="{{ $url(['device'=>$device->id,'type'=>$key]) }}" @if($type===$key) aria-current="page" @endif>{{ $label }}</a>
 @endforeach
 </nav>
-@if($type==='diagnostics')
+@if($type==='runlog')
+<p class="text-muted">手机断网后可补传。权限变化按后台收到的时间记录。移除任务后服务可能继续运行，心跳超时也可能由断网引起。</p>
+<div class="table-responsive"><table class="table table-hover">
+<thead><tr><th>发生时间</th><th>事件</th><th>详情</th><th>入库时间</th></tr></thead>
+<tbody>
+@forelse($rows as $row)
+<tr><td>{{ $row->occurred_at }}</td>
+<td>{{ \Chencongbao\SmsForwarderService\RunLog::LABELS[$row->kind] ?? '未知' }}</td>
+<td class="sf-text">{{ \Chencongbao\SmsForwarderService\RunLog::describe($row) }}</td>
+<td>{{ $row->created_at }}</td></tr>
+@empty
+<tr><td class="sf-empty" colspan="4">暂无运行日志</td></tr>
+@endforelse
+</tbody></table></div>
+@elseif($type==='diagnostics')
 <p class="text-muted">仅记录已授权来源的处理结果。断网时由手机暂存，联网后补传。排队或服务端接收不代表发送成功。</p>
 <div class="table-responsive"><table class="table table-hover">
 <thead><tr><th>发生时间</th><th>类型</th><th>处理结果</th><th>上报时间</th></tr></thead>
