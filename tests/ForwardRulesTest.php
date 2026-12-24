@@ -690,7 +690,14 @@ class ForwardRulesTest extends TestCase
                     $this->assertArrayNotHasKey('channel_settings',$response);
                     $this->assertArrayNotHasKey('policy',$response);
                 }
-                foreach (['message','apps','runtime','runlog','diagnostics'] as $op) {
+                $runtime = ['sms'=>true,'phone'=>true,'numbers'=>null,'listener'=>false,'connected'=>false,
+                    'posting'=>true,'battery'=>true,'service'=>true,'revision'=>1,'accepted'=>0,
+                    'queue'=>1,'sms_state'=>'off','app_state'=>'off'];
+                $this->assertSame(200,$this->api('runtime',$runtime)->getStatusCode());
+                $event = ['id'=>(string)Str::uuid(),'kind'=>'open','detail'=>'','at'=>time()];
+                $this->assertSame(1,$this->api('runlog',['events'=>[$event]])->getData()->accepted);
+                $this->assertSame(403,$this->api('apps',[])->getStatusCode());
+                foreach (['message','diagnostics'] as $op) {
                     $this->assertSame(403,$this->api($op,[])->getStatusCode(),$op);
                 }
             }

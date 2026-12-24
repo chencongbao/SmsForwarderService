@@ -80,6 +80,14 @@ try {
 }
 Dashboard::change('devices', $approve + ['code' => Hub::code($id, $key)], 'admin');
 check(callApi('heartbeat', [])->getData()->approval === 'pending', 'default pending after pairing');
+foreach (['pending','disabled'] as $gate) {
+    DB::table('sfs_devices')->where('id',$id)->update(['approval'=>$gate]);
+    $blocked=callApi('heartbeat',['model'=>'Test','channel_settings'=>true])->getData();
+    check(!$blocked->enabled && $blocked->approval===$gate && $blocked->updates && $blocked->runtime_status &&
+        $blocked->run_log && !isset($blocked->policy) && !isset($blocked->channel_settings), $gate.' management without forwarding');
+    check(callApi('update',['package'=>'com.luckypay.forwarder','build'=>300066])->status()===200,$gate.' signed update');
+    check(callApi('message',[])->status()===403 && callApi('diagnostics',[])->status()===403,$gate.' forwarding denied');
+}
 DB::table('sfs_devices')->where('id',$id)->update(['approval'=>'approved']);
 Dashboard::change('rules', ['id' => $id, 'sms' => '10001', 'notification' => 'com.demo'], 'admin');
 Dashboard::change('config', ['id' => $id, 'enabled' => 1, 'name' => 'demo'], 'admin');

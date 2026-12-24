@@ -106,15 +106,6 @@ class Hub
                 return [['status' => 'logged_out'], null];
             }
             $approval = $d->approval ?? 'pending';
-            if ($approval !== 'approved') {
-                abort_unless(in_array($op, ['heartbeat', 'pulse'], true), 403);
-                $basic = self::validate(array_intersect_key($data, array_flip(['version','battery','network'])), [
-                    'battery'=>'nullable|integer|between:0,100', 'version'=>'nullable|string|max:64', 'network'=>'nullable|string|max:32',
-                ]);
-                $online = Presence::touch($d, $basic + ['accepted'=>0]);
-                return [['status'=>'active', 'approval'=>$approval, 'enabled'=>false, 'revision'=>(int)$d->revision,
-                    'heartbeat_seconds'=>60, 'config_stamp'=>'blocked-'.$approval], $online ? new Events\DeviceOnline($id) : null];
-            }
             if ($op === 'update') {
                 return [Versions::check($id,$data), null];
             }
@@ -126,11 +117,24 @@ class Hub
                 RunLog::permissions($d,$data);
                 return [['ok'=>true], null];
             }
-            if ($op === 'diagnostics') {
-                return [ForwardDiagnostics::receive($d, $data), null];
-            }
             if ($op === 'apps') {
                 return [DeviceApps::receive($id, $data), null];
+            }
+            if ($approval !== 'approved') {
+                abort_unless(in_array($op, ['heartbeat', 'pulse'], true), 403);
+                $basic = self::validate(array_intersect_key($data, array_flip(['version','battery','network'])), [
+                    'battery'=>'nullable|integer|between:0,100', 'version'=>'nullable|string|max:64', 'network'=>'nullable|string|max:32',
+                ]);
+                $profile = DeviceProfile::sync($d, array_intersect_key($data,array_flip(['model','cards'])));
+                $scope = DeviceApps::effective($id, RuleManager::read()['enhanced'] ?? []);
+                $online = Presence::touch($d, $basic + $profile + ['accepted'=>0]);
+                return [['status'=>'active', 'approval'=>$approval, 'enabled'=>false, 'revision'=>(int)$d->revision,
+                    'heartbeat_seconds'=>60, 'updates'=>true, 'runtime_status'=>true, 'run_log'=>true,
+                    'device_profile'=>true, 'app_inventory'=>DeviceApps::scope($id,$scope),
+                    'config_stamp'=>'blocked-'.$approval], $online ? new Events\DeviceOnline($id) : null];
+            }
+            if ($op === 'diagnostics') {
+                return [ForwardDiagnostics::receive($d, $data), null];
             }
             if ($op === 'pulse') {
                 $policy = RuleManager::read();
