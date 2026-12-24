@@ -8,7 +8,8 @@ use Illuminate\Validation\ValidationException;
 
 final class EnhancedSettings
 {
-    public const FEATURES = ['bluetooth','gps','sms_command','proximity','preload','dismiss'];
+    public const FEATURES = ['preload','dismiss'];
+    private const DISABLED = ['bluetooth','gps','sms_command','proximity'];
 
     public static function parse(array $input): array
     {
@@ -55,7 +56,8 @@ final class EnhancedSettings
     public static function forClient(array $settings, mixed $supported): array
     {
         if (!$settings || !is_array($supported)) return [];
-        $out = [];
+        // Explicitly turn off retired features on older clients.
+        $out = array_fill_keys(array_intersect(self::DISABLED, $supported), false);
         foreach (self::FEATURES as $key) {
             if (!in_array($key, $supported, true)) continue;
             $out[$key] = $settings[$key];

@@ -115,12 +115,15 @@ check(callApi('register', $reg)->status() === 403, 'single use token');
 $app['router']->getRoutes()->refreshNameLookups();
 foreach (Install::PAGES as $page => $name) {
     if ($page === 'enhanced') {
-        check(str_contains(view('sfs::enhanced', ['policy'=>[]])->render(), '发现蓝牙设备服务'), 'view enhanced');
+        check(str_contains(view('sfs::enhanced', ['policy'=>[]])->render(), '额外消除应用通知'), 'view enhanced');
         continue;
     }
     if ($page === 'general') {
         $html = view('sfs::general', ['policy'=>['global_revision'=>1]])->render();
-        check(str_contains($html, '转发短信广播') && str_contains($html, '发现蓝牙设备服务') && substr_count($html, '<h3>增强功能</h3>') === 1 && substr_count($html, '<form ') === 1 && substr_count($html, 'type="submit"') === 1, 'merged general settings');
+        foreach (['发现蓝牙设备服务','GPS 定位服务','短信指令','靠近听筒关屏'] as $removed) {
+            check(!str_contains($html, $removed), 'removed '.$removed);
+        }
+        check(str_contains($html, '转发短信广播') && str_contains($html, '额外消除应用通知') && substr_count($html, '<h3>增强功能</h3>') === 1 && substr_count($html, '<form ') === 1 && substr_count($html, 'type="submit"') === 1, 'merged general settings');
         continue;
     }
     if (in_array($page, ['rules', 'channels'], true)) {

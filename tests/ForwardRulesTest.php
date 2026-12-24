@@ -154,12 +154,15 @@ class ForwardRulesTest extends TestCase
     {
         $input = ['revision'=>0,'bluetooth'=>true,'gps'=>true,'sms_command'=>true,'proximity'=>true,
             'preload'=>true,'user_apps'=>true,'system_apps'=>false,'dismiss'=>true,'packages'=>'org.example.app'];
+        $disabled = ['bluetooth','gps','sms_command','proximity'];
+        $legacy = \Chencongbao\SmsForwarderService\EnhancedSettings::forClient($input, $disabled);
+        foreach ($disabled as $key) $this->assertFalse($legacy[$key]);
         $class = \Chencongbao\SmsForwarderService\EnhancedSettings::class;
         $this->assertSame(1, $class::save($input, 1)['revision']);
         $this->assertSame(1, RuleManager::read()['global_revision']);
         $this->assertArrayNotHasKey('enhanced', $this->api('heartbeat',['accepted'=>0])->getData(true)['policy']);
         $cfg = $this->api('heartbeat',['accepted'=>0,'enhanced_support'=>['preload','proximity']])->getData(true);
-        $this->assertSame(['proximity'=>true,'preload'=>true,'user_apps'=>true,'system_apps'=>false,'revision'=>1], $cfg['policy']['enhanced']);
+        $this->assertSame(['proximity'=>false,'preload'=>true,'user_apps'=>true,'system_apps'=>false,'revision'=>1], $cfg['policy']['enhanced']);
         $full = $this->api('heartbeat',['accepted'=>0,'enhanced_support'=>$class::FEATURES])->getData(true);
         $this->assertSame(['org.example.app'], $full['policy']['enhanced']['packages']);
         foreach ($class::FEATURES as $feature) {
@@ -176,7 +179,7 @@ class ForwardRulesTest extends TestCase
     public function test_combined_settings_save(): void
     {
         $input = ['action'=>'general','revision'=>1,'type'=>'sms','timeout'=>30,
-            'enhanced'=>['revision'=>0,'bluetooth'=>true,'gps'=>false,'sms_command'=>false,'proximity'=>false,
+            'enhanced'=>['revision'=>0,
                 'preload'=>false,'user_apps'=>true,'system_apps'=>false,'dismiss'=>true,'packages'=>'invalid']]
             + \Chencongbao\SmsForwarderService\GeneralSettings::DEFAULTS;
         $before = RuleManager::read();
@@ -189,12 +192,12 @@ class ForwardRulesTest extends TestCase
         $input['enhanced']['packages'] = 'org.example.app';
         $this->assertSame(['revision'=>2,'enhanced_revision'=>1], RuleManager::save($input, 1));
         $this->assertSame(30, RuleManager::read()['general']['timeout']);
-        $this->assertTrue(RuleManager::read()['enhanced']['bluetooth']);
+        $this->assertArrayNotHasKey('bluetooth', RuleManager::read()['enhanced']);
         $input['revision'] = 2;
         $input['enhanced']['revision'] = 1;
-        $input['enhanced']['gps'] = true;
+        $input['enhanced']['preload'] = true;
         $this->assertSame(['revision'=>2,'enhanced_revision'=>2], RuleManager::save($input, 1));
-        $this->assertTrue(RuleManager::read()['enhanced']['gps']);
+        $this->assertTrue(RuleManager::read()['enhanced']['preload']);
     }
 
     public function test_general_settings_sync_and_capability_gate(): void
