@@ -47,3 +47,6 @@ check(callApi('heartbeat', ['accepted'=>0])->status() === 401, 'second account i
 $id = $back->id;
 $key = $back->secret;
 check(callApi('heartbeat', ['accepted'=>0])->status() === 200 && DB::table('sfs_devices')->where('fingerprint',$row($back)->fingerprint)->where('online',true)->count() === 1, 'one online owner per installation');
+
+check(callApi('heartbeat',['accepted'=>0])->getData()->approval==='pending' && callApi('apps',[])->status()===403, 'new login awaits approval');
+\Chencongbao\SmsForwarderService\Dashboard::change('devices',['action'=>'authorize','id'=>$id,'stamp'=>$row($back)->revision],'admin');

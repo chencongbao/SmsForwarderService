@@ -33,7 +33,7 @@ class ForwardRulesTest extends TestCase
         DB::table('sfs_settings')->update(['url' => 'https://fixture.invalid']);
         $this->id = (string) Str::uuid();
         $this->key = bin2hex(random_bytes(32));
-        DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '测试机', 'enabled' => 1, 'status' => 'active', 'secret' => Crypt::encryptString($this->key)]);
+        DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '测试机', 'approval'=>'approved', 'enabled' => 1, 'status' => 'active', 'secret' => Crypt::encryptString($this->key)]);
     }
 
     public function test_device_overview_separates_devices_and_types(): void
@@ -282,6 +282,45 @@ class ForwardRulesTest extends TestCase
             'HTTP_X_DEVICE' => $this->id, 'HTTP_X_TIME' => $ts, 'HTTP_X_NONCE' => $nonce, 'HTTP_X_SIGNATURE' => $mac], $body);
 
         return (new Api)->signed($r, $op);
+    }
+
+    public function test_global_channel_secrets_are_write_only(): void
+    {
+        $input = ['execution'=>'phone','provider'=>'webhook','defaults'=>[]] + $this->sample();
+        $private = ['webServer'=>'https://example.invalid/test?token=sample-only','Secret'=>'fixture-value','headers'=>'{"X-Key":"sample-only"}'];
+        $saved = ForwardChannel::parse(['protected_fields'=>$private]+$input,null);
+        $this->assertStringNotContainsString('sample-only', json_encode($saved));
+        $again = ForwardChannel::parse(['protected_fields'=>[]]+$input,$saved);
+        $this->assertSame($private,json_decode(Crypt::decryptString($again['sealed']),true));
+        $this->assertArrayNotHasKey('sealed',ForwardChannel::summaries(['channels'=>[$again]])[0]);
+        $cleared = ForwardChannel::parse(['clear_fields'=>array_keys($private)]+$input,$again);
+        $this->assertArrayNotHasKey('sealed',$cleared);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        ForwardChannel::parse(['protected_fields'=>['pwd'=>'wrong-provider']]+$input,null);
+    }
+
+    public function test_global_channel_settings_require_signed_bound_login(): void
+    {
+        $private = ['webServer'=>'https://example.invalid/test?token=fixture','Secret'=>'fixture-key'];
+        RuleManager::save(['action'=>'channel_save','execution'=>'phone','provider'=>'webhook',
+            'defaults'=>[], 'protected_fields'=>$private]+$this->sample(),1);
+        $input = ['accepted'=>0,'managed_version'=>5,'channel_settings'=>true];
+        $this->assertArrayNotHasKey('channel_settings',$this->api('heartbeat',$input)->getData(true));
+        app()->instance(\Chencongbao\SmsForwarderService\DeviceOwner::class, new class implements \Chencongbao\SmsForwarderService\DeviceOwner {
+            public function lockName(int $id): ?string { return 'fixture'; }
+            public function active(int $id): bool { return $id === 42; }
+        });
+        DB::table('sfs_devices')->where('id',$this->id)->update(['owner_id'=>42,'installation_hash'=>hash('sha256','fixture')]);
+        $cfg=$this->api('heartbeat',$input)->getData(true);
+        $id=$cfg['policy']['channels'][0]['id'];
+        $this->assertSame($private,$cfg['channel_settings'][$id]);
+        $this->assertSame(array_keys($private),$cfg['policy']['channels'][0]['configured']);
+        $this->assertStringNotContainsString('fixture-key',json_encode($cfg['policy']));
+        $this->assertArrayNotHasKey('channel_settings',$this->api('heartbeat',['accepted'=>0])->getData(true));
+        RuleManager::save(['action'=>'channel_toggle','id'=>$id,'revision'=>2]+$this->sample(),1);
+        $this->assertEmpty($this->api('heartbeat',$input)->getData(true)['channel_settings']);
+        DB::table('sfs_devices')->where('id',$this->id)->update(['owner_id'=>43]);
+        $this->assertSame(401,$this->api('heartbeat',$input)->getStatusCode());
     }
 
     public function test_phone_channels_are_never_sent_by_server(): void
@@ -621,7 +660,7 @@ class ForwardRulesTest extends TestCase
         RuleManager::save(['revision' => 2, 'action' => 'sources', 'sources' => 'SHOP'] + $a, 1);
         RuleManager::save(['revision' => 3] + $a, 1);
         RuleManager::save(['revision' => 4, 'type' => 'notification', 'mode' => 'all'] + $a, 1);
-        DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '新手机', 'enabled' => false, 'status' => 'active', 'secret' => Crypt::encryptString($this->key)]);
+        DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '新手机', 'approval'=>'approved','enabled' => false, 'status' => 'active', 'secret' => Crypt::encryptString($this->key)]);
         $sync = $this->api('heartbeat', ['accepted' => 0, 'managed_version' => 2])->getData(true);
         $this->assertFalse($sync['enabled']);
         $this->assertSame(5, $sync['policy']['global_revision']);
@@ -635,5 +674,33 @@ class ForwardRulesTest extends TestCase
         $this->assertCount(2, RuleManager::read()['forward']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         RuleManager::save(['device_id' => $old, 'revision' => 6] + $a, 1);
+    }
+
+    public function test_approval_required_and_revocable(): void
+    {
+        $device = DB::table('sfs_devices')->where('id',$this->id);
+        $device->update(['approval'=>'pending']);
+        foreach (['authorize','disable','authorize'] as $action) {
+            $row = $device->first();
+            if ($row->approval !== 'approved') {
+                foreach (['heartbeat','pulse'] as $op) {
+                    $response = $this->api($op,['channel_settings'=>true])->getData(true);
+                    $this->assertSame($row->approval,$response['approval']);
+                    $this->assertFalse($response['enabled']);
+                    $this->assertArrayNotHasKey('channel_settings',$response);
+                    $this->assertArrayNotHasKey('policy',$response);
+                }
+                foreach (['message','apps','runtime','runlog','diagnostics'] as $op) {
+                    $this->assertSame(403,$this->api($op,[])->getStatusCode(),$op);
+                }
+            }
+            \Chencongbao\SmsForwarderService\Dashboard::change('devices',[
+                'action'=>$action,'id'=>$this->id,'stamp'=>$row->revision
+            ],'admin');
+            $this->assertSame(0,(int)$device->value('accepted'));
+            $this->assertSame($action==='authorize',(bool)$device->value('enabled'));
+            $this->assertSame($action==='authorize'?'approved':'disabled',
+                $this->api('heartbeat',['accepted'=>0])->getData(true)['approval']);
+        }
     }
 }

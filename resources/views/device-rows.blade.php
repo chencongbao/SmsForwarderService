@@ -7,6 +7,21 @@
 </td>
 @php($presence = \Chencongbao\SmsForwarderService\Presence::label($item))
 <td><span data-state="{{ $presence }}">{{ $presence }}</span></td>
+<td style="white-space:nowrap">
+@if($item->status==='active')
+@php($approval = $item->approval ?? 'pending')
+<strong style="color:{{ $approval==='approved'?'#087952':($approval==='disabled'?'#b42318':'#955900') }}">{{ ['approved'=>'已授权','disabled'=>'已禁用','pending'=>'待审批'][$approval] ?? '待审批' }}</strong>
+<form method="post" action="{{ $url([]) }}" onsubmit="return confirm('确认更改该设备的转发授权？授权会启用设备转发，并允许获取全局通道凭据。禁用后服务端立即拒绝配置和上报。')">
+@csrf
+<input type="hidden" name="id" value="{{ $item->id }}">
+<input type="hidden" name="stamp" value="{{ $item->revision }}">
+@if($approval!=='approved')<button type="submit" class="sf-detail" name="action" value="authorize">{{ $approval==='disabled'?'重新授权':'授权并启用' }}</button>@endif
+@if($approval!=='disabled')<button type="submit" class="sf-detail" name="action" value="disable">{{ $approval==='approved'?'禁用':'拒绝' }}</button>@endif
+</form>
+@else
+不可用
+@endif
+</td>
 <td>
 @if($item->battery===null)
 —
@@ -23,6 +38,6 @@
 @endif
 </td></tr>
 @empty
-<tr><td class="sf-empty" colspan="8">暂无设备</td></tr>
+<tr><td class="sf-empty" colspan="9">暂无设备</td></tr>
 @endforelse
-<tr hidden data-no-match><td class="sf-empty" colspan="8">本页没有符合条件的设备</td></tr>
+<tr hidden data-no-match><td class="sf-empty" colspan="9">本页没有符合条件的设备</td></tr>

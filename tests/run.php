@@ -79,6 +79,8 @@ try {
     check($e->getStatusCode() === 422, 'pairing code');
 }
 Dashboard::change('devices', $approve + ['code' => Hub::code($id, $key)], 'admin');
+check(callApi('heartbeat', [])->getData()->approval === 'pending', 'default pending after pairing');
+DB::table('sfs_devices')->where('id',$id)->update(['approval'=>'approved']);
 Dashboard::change('rules', ['id' => $id, 'sms' => '10001', 'notification' => 'com.demo'], 'admin');
 Dashboard::change('config', ['id' => $id, 'enabled' => 1, 'name' => 'demo'], 'admin');
 $beat = ['accepted' => 0, 'battery' => 87, 'network' => 'wifi', 'sims' => [['slot' => 0, 'carrier' => 'demo']]];
@@ -97,7 +99,7 @@ check(str_contains($snapshot['rows'], 'data-device-id') && str_contains($list, $
     && !str_contains($snapshot['rows'], '<script') && isset($snapshot['alerts'], $snapshot['pager']), 'device list refresh fragments');
 $second = DeviceOverview::render(Request::create('/devices','GET',['page'=>2]), true);
 check(str_contains($second['pager'], '上一页') && str_contains($second['rows'], '暂无设备'), 'refresh respects page');
-check(substr_count($list, '<th>') === 8 && !str_contains($list, '设备唯一标识') && !str_contains($list, 'SIM 卡 / 备注'), 'eight device columns');
+check(substr_count($list, '<th>') === 9 && !str_contains($list, '设备唯一标识') && !str_contains($list, 'SIM 卡 / 备注'), 'nine device columns');
 check(str_contains($list, '<dialog id="sf-edit"') && str_contains($list, 'data-edit-url='), 'device edit dialog');
 check(str_contains($list, 'Counter 1') && !str_contains($list, '98****1234') && !str_contains($list, 'Main') &&
     !str_contains($list, '9800001234') && !str_contains($current()->device_profile, '9812345678'), 'SIM details hidden from list');

@@ -104,6 +104,16 @@ class Hub
                 self::audit('logout', $id);
                 return [['status' => 'logged_out'], null];
             }
+            $approval = $d->approval ?? 'pending';
+            if ($approval !== 'approved') {
+                abort_unless(in_array($op, ['heartbeat', 'pulse'], true), 403);
+                $basic = self::validate(array_intersect_key($data, array_flip(['version','battery','network'])), [
+                    'battery'=>'nullable|integer|between:0,100', 'version'=>'nullable|string|max:64', 'network'=>'nullable|string|max:32',
+                ]);
+                $online = Presence::touch($d, $basic + ['accepted'=>0]);
+                return [['status'=>'active', 'approval'=>$approval, 'enabled'=>false, 'revision'=>(int)$d->revision,
+                    'heartbeat_seconds'=>60, 'config_stamp'=>'blocked-'.$approval], $online ? new Events\DeviceOnline($id) : null];
+            }
             if ($op === 'update') {
                 return [Versions::check($id,$data), null];
             }
@@ -136,6 +146,10 @@ class Hub
                 $config = Forwarding::heartbeat($d, $data, $policy, $rules);
                 $a += DeviceProfile::sync($d, $data);
                 $config['config_stamp'] = self::configStamp($d, $policy, $enhanced);
+                if (($data['channel_settings'] ?? false) === true && $column && isset($d->{$column}) && $d->installation_hash) {
+                    $config['channel_settings'] = PhoneChannel::forBoundPhone($policy['channels'] ?? []);
+                }
+                $config['approval'] = 'approved';
                 $config['device_profile'] = true;
                 $config['diagnostics'] = true;
                 $config['runtime_status'] = true;

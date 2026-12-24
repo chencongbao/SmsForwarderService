@@ -34,7 +34,7 @@ final class ForwardChannel
     public static function parse(array $input, ?array $old): array
     {
         if (($input['execution'] ?? '') === 'phone') {
-            return PhoneChannel::parse($input);
+            return PhoneChannel::parse($input, $old);
         }
         if (($old['execution'] ?? '') === 'phone') {
             throw ValidationException::withMessages(['execution'=>'手机通道不能改为服务端执行']);
@@ -129,7 +129,7 @@ final class ForwardChannel
 
     public static function summaries(array $policy): array
     {
-        return array_map(static fn ($c) => array_intersect_key($c, array_flip(['id', 'name', 'provider', 'target', 'enabled', 'agent', 'options', 'execution', 'defaults'])) +
+        return array_map(static fn ($c) => array_intersect_key($c, array_flip(['id', 'name', 'provider', 'target', 'enabled', 'agent', 'options', 'execution', 'defaults', 'settings_version', 'configured'])) +
             ['label' => self::PROVIDERS[$c['provider']][0], 'details' => ChannelOptions::description($c)], $policy['channels'] ?? []);
     }
 }

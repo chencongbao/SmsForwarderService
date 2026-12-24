@@ -15,7 +15,7 @@ class ChannelDelivery
         $body = ForwardRule::render($rule, $message, $policy['zone']);
         $results = [];
         foreach ($rule['channels'] as $id) {
-            if (! DB::table('sfs_devices')->where('id', $device)->where('status', 'active')->where('enabled', true)
+            if (! DB::table('sfs_devices')->where('id', $device)->where('status', 'active')->where('approval', 'approved')->where('enabled', true)
                 ->where('revision', $message['revision'])->whereColumn('accepted', 'revision')->exists()) {
                 return false;
             }

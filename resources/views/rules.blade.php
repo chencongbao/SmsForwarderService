@@ -336,7 +336,7 @@ function refresh(){
 function edit(row={}){
  if(isChannel){
   if(!row.id||row.execution==='phone')return openPhone(row);
-  if(confirm('切换为手机执行？保存后服务端不再代发，需在手机重新填写凭据。点取消可继续编辑原通道。'))return openPhone(row);
+  if(confirm('切换为手机执行？请在后台重新填写凭据。保存后，所有登录绑定的手机均可同步凭据，服务端停止代发。点取消可继续编辑原通道。'))return openPhone(row);
   nativeDialog.querySelector('[value=check]').textContent='检查配置';
   return row.provider==='webhook'?openHook(row):openNative(row);
  }

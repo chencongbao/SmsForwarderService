@@ -194,7 +194,11 @@ class Dashboard
             $d = (clone $q)->lockForUpdate()->first();
             abort_unless($d && $d->status !== 'revoked', 404);
             $action = $a['action'] ?? '';
-            if ($page === 'devices' && $action === 'edit') {
+            if ($page === 'devices' && in_array($action, ['authorize','disable'], true)) {
+                abort_unless($d->status === 'active' && (string)$d->revision === (string)($a['stamp'] ?? ''), 409);
+                $q->update(['enabled'=>$action === 'authorize', 'approval'=>$action === 'authorize' ? 'approved' : 'disabled',
+                    'revision'=>$d->revision + 1, 'accepted'=>0, 'updated_at'=>now()]);
+            } elseif ($page === 'devices' && $action === 'edit') {
                 abort_unless($d->status === 'active', 403);
                 $q->update(DeviceProfile::edit($d, $a) + ['updated_at' => now()]);
             } elseif ($page === 'devices' && $action === 'approve') {

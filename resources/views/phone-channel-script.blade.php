@@ -3,15 +3,15 @@ function openPhone(row){
  const schema=channelForms[row.provider], status=f.querySelector('[role=status]');
  const privateKeys=@json(\Chencongbao\SmsForwarderService\PhoneChannel::PRIVATE_FIELDS);
  const add=(parent,tag,text='')=>{const el=document.createElement(tag);el.textContent=text;parent.append(el);return el};
- const controls=new Map(), cards=new Map();
+ const controls=new Map(), cards=new Map(), protectedInputs=new Map();
  const value=k=>controls.get(k)?.();
  f.reset();fields.replaceChildren();status.textContent='';
  find('#sf-native-title').textContent=schema.name;
  f.querySelector('header small').textContent=row.id?'编辑发送通道':'添加发送通道';
  f.elements.namedItem('name').value=row.name||'';
  f.elements.namedItem('enabled').checked=row.enabled!==false;
- add(fields,'small','公共设置同步到所有绑定手机。请勿在公共字段填写密钥。收件地址、密钥与实际测试在手机上核对。');
- if(row.id&&row.execution!=='phone')add(fields,'small','保存后将切换为手机执行，原服务端凭据不会下发。请在手机重新配置并授权。');
+ add(fields,'small','所有登录绑定的手机均可同步启用通道的凭据。敏感字段加密保存，留空保留原值。');
+ if(row.id&&row.execution!=='phone')add(fields,'small','切换通道模式时，请重新填写凭据。');
  for(const d of schema.fields){
   const k=d.key;
   if(k==='heading'){add(fields,'h5',d.label);continue}
@@ -20,7 +20,20 @@ function openPhone(row){
   add(card,'b',title);
   if(d.tip)add(card,'small',d.tip);
   if(privateKeys.includes(k)){
-   add(card,'small','在手机上填写并加密保存');continue;
+   const saved=row.configured?.includes(k);
+   const input=add(card,k==='headers'?'textarea':'input');
+   input.setAttribute('aria-label',title);
+   input.autocomplete='off';input.spellcheck=false;input.maxLength=8192;
+   if(k==='headers')input.rows=3;
+   else input.type=['webServer','webHook','webhook','callbackUrl','url_scheme','server','username','proxyUsername'].includes(k)?'text':'password';
+   input.placeholder=saved?'已保存，留空保留':k==='headers'?'{"X-Example":"value"}':k==='sender_keystore'?'Base64 证书内容':d.hint||'请输入'+title;
+   let clear;
+   if(saved){
+    const label=add(card,'label');clear=add(label,'input');clear.type='checkbox';
+    label.append(' 清除已保存值');clear.onchange=()=>{input.disabled=clear.checked};
+   }
+   protectedInputs.set(k,{input,clear});
+   continue;
   }
   const initial=row.defaults?.[k]??d.default??d.initial??(k==='level'?1:0);
   if(d.choices){
@@ -77,7 +90,12 @@ function openPhone(row){
    const v=read();
    if(!cards.get(k).hidden&&v!=='')defaults[k]=v;
   }
-  const data={execution:'phone',provider:row.provider,id:row.id||null,defaults,
+  const protected_fields={},clear_fields=[];
+  for(const [k,{input,clear}] of protectedInputs){
+   if(clear?.checked){clear_fields.push(k);continue}
+   if(!cards.get(k).hidden&&input.value.trim())protected_fields[k]=input.value;
+  }
+  const data={protected_fields,clear_fields,execution:'phone',provider:row.provider,id:row.id||null,defaults,
    name:f.elements.namedItem('name').value.trim(),enabled:f.elements.namedItem('enabled').checked};
   return post(e.submitter?.value==='check'?'channel_check':'channel_save',data);
  };

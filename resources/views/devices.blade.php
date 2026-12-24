@@ -18,10 +18,11 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices .sf-list th{white-space:nowrap;font-weight:600}
 #sf-devices .sf-list th:nth-child(2){width:10%}
 #sf-devices .sf-list th:nth-child(3){width:7%}
-#sf-devices .sf-list th:nth-child(4){width:10%}
-#sf-devices .sf-list th:nth-child(5){width:8%}
-#sf-devices .sf-list th:nth-child(6){width:15%}
-#sf-devices .sf-list th:nth-child(7){width:14%}
+#sf-devices .sf-list th:nth-child(4){width:148px}
+#sf-devices .sf-list th:nth-child(5){width:7%}
+#sf-devices .sf-list th:nth-child(6){width:7%}
+#sf-devices .sf-list th:nth-child(7){width:12%}
+#sf-devices .sf-list th:nth-child(8){width:12%}
 #sf-devices .sf-list th:last-child{width:346px}
 #sf-devices .sf-list tbody tr[data-device-id]:is(:hover,:focus-within) td{background:#f2f7ff}
 #sf-devices .sf-list td :is(a,small){white-space:normal;overflow-wrap:anywhere}
@@ -82,7 +83,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 <div data-alerts data-url="{{ $url(['list_refresh'=>1,'page'=>$rows->currentPage()]) }}">@include('sfs::presence-alerts')</div>
 </details>
 <div class="table-responsive sf-list"><table class="table table-hover">
-<thead><tr><th>设备</th><th>所属金主</th><th>状态</th><th>电量</th><th>网络</th><th>版本</th><th>最后心跳</th><th>操作</th></tr></thead>
+<thead><tr><th>设备</th><th>所属金主</th><th>在线状态</th><th>转发授权</th><th>电量</th><th>网络</th><th>版本</th><th>最后心跳</th><th>操作</th></tr></thead>
 <tbody>
 @include('sfs::device-rows')
 </tbody></table></div>
