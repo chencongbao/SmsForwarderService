@@ -32,7 +32,7 @@ final class DeviceOverview
             return view('sfs::device-edit', compact('device', 'profile', 'carriers'))->render();
         }
         if ($id === null) {
-            $rows = $devices->orderByDesc('last_seen')->orderByDesc('id')->simplePaginate(30, ['*'], 'page', max(1, (int) $request->query('page', 1)));
+            $rows = $devices->where('status','<>','deleted')->orderByDesc('last_seen')->orderByDesc('id')->simplePaginate(30, ['*'], 'page', max(1, (int) $request->query('page', 1)));
         } else {
             abort_unless(is_string($id) && Str::isUuid($id) && is_string($type) && isset($tabs[$type]), 404);
             $device = $devices->where('id', $id)->first();

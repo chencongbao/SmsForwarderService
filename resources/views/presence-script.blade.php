@@ -5,6 +5,29 @@
     root.dataset.monitor = '1';
     const alerts = root.querySelector('[data-alerts]');
     const body = root.querySelector('.sf-list tbody');
+    body.addEventListener('submit', event => {
+        const form = event.target;
+        if (!form.hasAttribute('data-device')) return;
+        const action = event.submitter?.value;
+        const hint = {delete_device:'删除后将立即撤销登录并清除设备配置、SIM 信息和应用列表。保留历史日志，重新登录需再次审批。',
+            authorize:'重新授权并启用转发，允许获取全局通道凭据。',disable:'停止配置同步和消息上报。'}[action];
+        if (!hint || !confirm('设备：'+form.dataset.device+'\n所属金主：'+form.dataset.owner+'\n'+hint+'\n确认操作？')) event.preventDefault();
+    });
+    body.addEventListener('click', event => {
+        const button = event.target.closest('[popovertarget]');
+        if (button) {
+            const menu = button.nextElementSibling;
+            const rect = button.getBoundingClientRect();
+            menu.style.left = Math.max(4,rect.right-154)+'px';
+            const above = innerHeight-rect.bottom < 240 && rect.top > innerHeight/2;
+            menu.style.top = above ? 'auto' : rect.bottom+5+'px';
+            menu.style.bottom = above ? innerHeight-rect.top+5+'px' : 'auto';
+        }
+        if (event.target.closest('[data-edit-url],a')) event.target.closest('.sf-more')?.hidePopover();
+    });
+    root.addEventListener('scroll', e => {
+        if (!e.target.closest('.sf-more')) body.querySelector('.sf-more:popover-open')?.hidePopover();
+    },true);
     const pager = root.querySelector('[data-list-pager]');
     const url = new URL(alerts.dataset.url, location.href);
     const filters = [...root.querySelectorAll('.sf-filters [data-filter]')];
@@ -51,7 +74,7 @@
             if (!root.isConnected) return;
             if (typeof data.rows !== 'string' || !data.rows.includes('data-no-match') ||
                 typeof data.pager !== 'string' || typeof data.alerts !== 'string') throw new Error();
-            if (data.rows !== lastRows) {
+            if (data.rows !== lastRows && !body.querySelector('.sf-more:popover-open')) {
                 const scroller = body.closest('.sf-list');
                 const left = scroller.scrollLeft;
                 body.innerHTML = data.rows;

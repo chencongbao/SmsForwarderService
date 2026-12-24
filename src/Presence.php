@@ -52,7 +52,7 @@ final class Presence
 
     public static function alerts()
     {
-        return DB::table('sfs_logs as l')->join('sfs_devices as d', 'd.id', '=', 'l.device_id')
+        return DB::table('sfs_logs as l')->join('sfs_devices as d', 'd.id', '=', 'l.device_id')->where('d.status','<>','deleted')
             ->whereIn('l.action', ['offline', 'recovered'])->where('l.created_at', '>=', now()->subDay())
             ->orderByDesc('l.id')->limit(20)->get(['l.id', 'l.device_id', 'd.name', 'l.action', 'l.created_at']);
     }

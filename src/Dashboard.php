@@ -81,7 +81,7 @@ class Dashboard
 
         $settings = DB::table('sfs_settings')->first();
         $url = Hub::url();
-        $devices = DB::table('sfs_devices')->select(['id', 'status', 'name', 'last_seen', 'online', 'sims', 'battery', 'network', 'version', 'enabled', 'accepted', 'revision'])->orderByDesc('created_at')->paginate(30);
+        $devices = DB::table('sfs_devices')->where('status','<>','deleted')->select(['id', 'status', 'name', 'last_seen', 'online', 'sims', 'battery', 'network', 'version', 'enabled', 'accepted', 'revision'])->orderByDesc('created_at')->paginate(30);
         $preferences = $page === 'config' ? DB::table('sms_device_policies')->whereIn('device_id', $devices->pluck('id'))->pluck('settings', 'device_id') : collect();
         $rows = match ($page) {
             'sms','notification' => DB::table('sfs_messages')->where('type', $page)->latest('id')->paginate(30),
@@ -192,9 +192,18 @@ class Dashboard
         DB::transaction(function () use ($page, $a, $actor) {
             $q = DB::table('sfs_devices')->where('id', $a['id'] ?? '');
             $d = (clone $q)->lockForUpdate()->first();
-            abort_unless($d && $d->status !== 'revoked', 404);
+            abort_unless($d && $d->status !== 'deleted' && ($d->status !== 'revoked' || ($a['action'] ?? '') === 'delete_device'), 404);
             $action = $a['action'] ?? '';
-            if ($page === 'devices' && in_array($action, ['authorize','disable'], true)) {
+            if ($page === 'devices' && $action === 'delete_device') {
+                abort_unless((string)$d->revision === (string)($a['stamp'] ?? ''), 409);
+                $q->update(['status'=>'deleted', 'approval'=>'disabled', 'secret'=>null,
+                    'enabled'=>false, 'online'=>false, 'accepted'=>0, 'revision'=>$d->revision+1,
+                    'installation_hash'=>null, 'fingerprint'=>null, 'device_profile'=>null,
+                    'sims'=>null, 'runtime_status'=>null, 'runtime_at'=>null, 'updated_at'=>now()]);
+                foreach (['sfs_rules','sms_device_policies','sfs_device_apps'] as $table) {
+                    DB::table($table)->where('device_id',$d->id)->delete();
+                }
+            } elseif ($page === 'devices' && in_array($action, ['authorize','disable'], true)) {
                 abort_unless($d->status === 'active' && (string)$d->revision === (string)($a['stamp'] ?? ''), 409);
                 $q->update(['enabled'=>$action === 'authorize', 'approval'=>$action === 'authorize' ? 'approved' : 'disabled',
                     'revision'=>$d->revision + 1, 'accepted'=>0, 'updated_at'=>now()]);

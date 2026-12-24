@@ -11,13 +11,6 @@
 @if($item->status==='active')
 @php($approval = $item->approval ?? 'pending')
 <strong style="color:{{ $approval==='approved'?'#087952':($approval==='disabled'?'#b42318':'#955900') }}">{{ ['approved'=>'已授权','disabled'=>'已禁用','pending'=>'待审批'][$approval] ?? '待审批' }}</strong>
-<form method="post" action="{{ $url([]) }}" onsubmit="return confirm('确认更改该设备的转发授权？授权会启用设备转发，并允许获取全局通道凭据。禁用后服务端立即拒绝配置和上报。')">
-@csrf
-<input type="hidden" name="id" value="{{ $item->id }}">
-<input type="hidden" name="stamp" value="{{ $item->revision }}">
-@if($approval!=='approved')<button type="submit" class="sf-detail" name="action" value="authorize">{{ $approval==='disabled'?'重新授权':'授权并启用' }}</button>@endif
-@if($approval!=='disabled')<button type="submit" class="sf-detail" name="action" value="disable">{{ $approval==='approved'?'禁用':'拒绝' }}</button>@endif
-</form>
 @else
 不可用
 @endif
@@ -31,8 +24,32 @@
 @endif
 </td><td>{{ $item->network==='MOBILE'?'移动网络':($item->network==='WIFI'?'Wi-Fi':($item->network ?: '—')) }}</td>
 <td>{{ $item->version ?: '—' }}</td><td data-last>{{ $item->last_seen ?: '等待同步' }}</td>
-<td><div class="sf-actions-row"><button type="button" class="sf-detail" aria-haspopup="dialog" data-status-button data-edit-url="{{ $url(['runtime'=>$item->id]) }}">设备状态</button>@if($item->status==='active')<button type="button" class="sf-detail" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑</button><button type="button" class="sf-detail" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif<a class="sf-detail" href="{{ $detail }}"><span>查看日志</span>
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></div>
+<td><div class="sf-actions-row">
+@if($item->status==='active' && $approval==='pending')
+<form method="post" action="{{ $url([]) }}" onsubmit="return confirm('授权并启用转发？设备可获取全局通道凭据。')">
+@csrf
+<input type="hidden" name="id" value="{{ $item->id }}"><input type="hidden" name="stamp" value="{{ $item->revision }}">
+<button class="sf-detail" name="action" value="authorize">同意授权</button>
+</form>
+@else
+<a class="sf-detail" href="{{ $detail }}">查看日志</a>
+@endif
+<button type="button" class="sf-detail" popovertarget="sf-more-{{ $item->id }}">更多 ▾</button>
+<div popover id="sf-more-{{ $item->id }}" class="sf-more">
+@if($item->status==='active' && $approval==='pending')<a class="sf-detail" href="{{ $detail }}">查看日志</a>@endif
+<button type="button" class="sf-detail" aria-haspopup="dialog" data-status-button data-edit-url="{{ $url(['runtime'=>$item->id]) }}">设备状态</button>@if($item->status==='active')<button type="button" class="sf-detail" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑设备</button><button type="button" class="sf-detail" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif
+<form method="post" action="{{ $url([]) }}" data-device="{{ $item->name }}" data-owner="{{ $item->owner_name ?: ($item->bound_owner ?? '未绑定') }}">
+@csrf
+<input type="hidden" name="id" value="{{ $item->id }}"><input type="hidden" name="stamp" value="{{ $item->revision }}">
+@if($item->status==='active')
+@if($approval==='disabled')
+<button class="sf-detail" name="action" value="authorize">重新授权</button>
+@else
+<button class="sf-detail" name="action" value="disable">{{ $approval==='approved'?'禁用设备':'拒绝授权' }}</button>
+@endif
+@endif
+<button class="sf-detail" name="action" value="delete_device">删除设备</button>
+</form></div></div>
 @if($item->status==='active' && (!empty($profile['slots'][0]['pending']) || !empty($profile['slots'][1]['pending'])))
 <small class="d-block text-warning">新号码待确认</small>
 @endif

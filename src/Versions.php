@@ -60,6 +60,7 @@ final class Versions
             if (($variant['platform'] ?? '') !== 'android' || ($variant['identifier'] ?? '') !== self::PACKAGE
                 || ($variant['published'] ?? false) !== true) continue;
             foreach ($variant['releases'] ?? [] as $r) {
+                if (($r['channel'] ?? '') !== 'release' || ($r['published'] ?? true) !== true) continue;
                 $build = $r['build'] ?? null;
                 $id = $r['id'] ?? '';
                 if (!is_int($build) || !isset(self::ABI[intdiv($build,100000)]) ||
@@ -74,8 +75,12 @@ final class Versions
                     'channel'=>mb_substr($r['channel'] ?? '',0,40),'notes'=>mb_substr($r['changelog'] ?? '',0,1024)];
             }
         }
-        if (!$releases) self::fail('未找到匹配的 Android 安装包，请核对包名、架构、构建号和发布状态。');
-        return ['origin'=>$origin,'key'=>$key,'name'=>mb_substr($product['name'] ?? $key,0,100),'at'=>now()->toDateTimeString(),'releases'=>$releases];
+        $latest = [];
+        foreach ($releases as $release) {
+            $abi = $release['abi'];
+            if ($release['build'] > ($latest[$abi]['build'] ?? 0)) $latest[$abi] = $release;
+        }
+        return ['origin'=>$origin,'key'=>$key,'name'=>mb_substr($product['name'] ?? $key,0,100),'at'=>now()->toDateTimeString(),'latest'=>$latest];
     }
 
     private static function fetch(string $key, string $origin): array
@@ -99,65 +104,96 @@ final class Versions
         return self::catalog($result->json(),$key,$origin);
     }
 
+    private static function settings(object $row): array
+    {
+        $catalog = json_decode($row->version_catalog ?? 'null', true) ?: [];
+        // Preserve an existing pause when migrating away from manual offers.
+        $catalog['paused'] ??= !empty($catalog) && !$row->version_offer;
+        $catalog['origin'] ??= self::DOMAIN;
+        return $catalog;
+    }
+
+    public static function scheduledSync(): void
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasColumn('sfs_settings','version_catalog')) return;
+        $row = DB::table('sfs_settings')->where('id',1)->first();
+        if ($row) self::refresh($row, self::settings($row)['origin'], null);
+    }
+
+    private static function refresh(object $row, string $origin, ?int $actor): void
+    {
+        $old = self::settings($row);
+        try {
+            $fresh = self::fetch(self::productKey(self::PRODUCT, $origin), $origin);
+        } catch (ValidationException $e) {
+            if ($actor !== null && $origin !== $old['origin']) throw $e;
+            $fresh = $old;
+            $fresh['error'] = $e->validator->errors()->first();
+        }
+        $fresh['attempt'] = now()->toDateTimeString();
+        $fresh['paused'] = $old['paused'];
+        self::store($row, $fresh, 'sync', $actor);
+    }
+
+    private static function store(object $row, array $catalog, string $action, ?int $actor): void
+    {
+        DB::transaction(function () use ($row,$catalog,$action,$actor) {
+            $query = DB::table('sfs_settings')->where('id',1);
+            $current = $query->lockForUpdate()->first();
+            if ($current->version_revision != $row->version_revision || $current->version_catalog !== $row->version_catalog) {
+                if ($actor === null) return;
+                self::fail('配置已变化，请刷新后重试。');
+            }
+            $query->update([
+                'version_catalog'=>json_encode($catalog,JSON_THROW_ON_ERROR),
+                'version_offer'=>null,
+                'version_revision'=>$row->version_revision + ($actor === null ? 0 : 1),
+            ]);
+            if ($actor !== null) Hub::audit('version.'.$action,null,'admin:'.$actor);
+        });
+    }
+
     public static function save(array $input, int $actor): void
     {
-        $a = Hub::validate($input,['action'=>'required|in:sync,publish,pause','revision'=>'required|integer|min:0',
-            'origin'=>'sometimes|string|max:261','product'=>'required_if:action,sync|string|max:500','release'=>'required_if:action,publish|string|max:90',
-            'scope'=>'required_if:action,publish|in:all,selected','devices'=>'required_if:scope,selected|array|max:100',
-            'devices.*'=>'uuid|distinct']);
-        $action = $a['action'];
-        $origin = $a['origin'] ?? self::DOMAIN;
-        $fresh = $action==='sync' ? self::fetch(self::productKey($a['product'],$origin),$origin) : null;
-        DB::transaction(function () use ($fresh,$a,$action,$actor) {
-            $row = DB::table('sfs_settings')->where('id',1)->lockForUpdate()->first();
-            if ((int)$a['revision'] !== (int)$row->version_revision) self::fail('版本配置已变更，请刷新页面。');
-            $catalog = json_decode($row->version_catalog ?? 'null',true);
-            $changes = ['version_revision'=>$row->version_revision+1];
-            if ($action==='sync') {
-                $active = json_decode($row->version_offer ?? 'null',true);
-                if ($active && ($catalog['key'] !== $fresh['key'] ||
-                    ($fresh['releases'][$active['release']['id']] ?? null) !== $active['release'])) {
-                    self::fail('当前发布版本已变更或不属于此产品，请先暂停发布。');
-                }
-                $changes['version_catalog'] = json_encode($fresh,JSON_THROW_ON_ERROR);
-            } elseif ($action==='publish') {
-                $release = $catalog['releases'][$a['release']] ?? null;
-                if (!$release || !self::validDownload($release)) self::fail('请先同步并选择有效版本。');
-                $devices = $a['scope']==='selected' ? ($a['devices'] ?? []) : [];
-                if ($a['scope']==='selected' && (!$devices || DB::table('sfs_devices')->where('status','active')
-                    ->whereIn('id',$devices)->count() !== count($devices))) self::fail('请重新选择有效设备。');
-                $changes['version_offer'] = json_encode(['release'=>$release,'devices'=>$devices,
-                    'at'=>now()->toDateTimeString()],JSON_THROW_ON_ERROR);
-            } else {
-                $changes['version_offer'] = null;
-            }
-            DB::table('sfs_settings')->where('id',1)->update($changes);
-            Hub::audit('version.'.$action,null,'admin:'.$actor);
-        });
+        $a = Hub::validate($input, ['action'=>'required|in:sync,pause,resume','revision'=>'required|integer|min:0',
+            'origin'=>'sometimes|string|max:261']);
+        $row = DB::table('sfs_settings')->where('id',1)->first();
+        if ($row->version_revision != $a['revision']) self::fail('版本配置已变更，请刷新页面。');
+        $catalog = self::settings($row);
+        if ($a['action'] === 'sync') {
+            self::refresh($row, $a['origin'] ?? $catalog['origin'], $actor);
+            return;
+        }
+        $catalog['paused'] = $a['action'] === 'pause';
+        self::store($row,$catalog,$a['action'],$actor);
     }
 
     public static function check(string $device, array $input): array
     {
         $a = Hub::validate($input,['build'=>'required|integer|min:1','package'=>'required|in:'.self::PACKAGE]);
-        $offer = json_decode(DB::table('sfs_settings')->where('id',1)->value('version_offer') ?? 'null',true);
+        $catalog = self::settings(DB::table('sfs_settings')->where('id',1)->first());
         $build = (int)$a['build'];
-        if (!$offer || !self::validDownload($offer['release']) || ($offer['devices'] && !in_array($device,$offer['devices'],true))
-            || $build >= $offer['release']['build'] || intdiv($build,100000)!==intdiv($offer['release']['build'],100000)) {
-            return ['update'=>null];
-        }
-        return ['update'=>$offer['release']];
+        $abi = self::ABI[intdiv($build,100000)] ?? '';
+        $release = $catalog['latest'][$abi] ?? null;
+        if ($catalog['paused'] || isset($catalog['error']) || !$release || !self::validDownload($release)
+            || $release['channel'] !== 'release' || $build >= $release['build']
+            || intdiv($build,100000)!==intdiv($release['build'],100000)) return ['update'=>null];
+        return ['update'=>$release];
     }
 
     public static function render(): string
     {
         $row = DB::table('sfs_settings')->where('id',1)->first();
-        $catalog = json_decode($row->version_catalog ?? 'null',true);
-        $offer = json_decode($row->version_offer ?? 'null',true);
-        $devices = DB::table('sfs_devices')->where('status','active')
-            ->select('id','name','owner_name','version','fingerprint','status','online','last_seen')
-            ->selectRaw('CASE WHEN secret IS NULL AND installation_hash IS NOT NULL THEN 1 ELSE 0 END AS signed_out')
-            ->orderBy('name')->orderByDesc('last_seen')->get();
+        $catalog = self::settings($row);
         $origins = self::origins();
-        return view('sfs::versions',compact('row','catalog','offer','devices','origins'))->render();
+        $counts = [];
+        $devices = DB::table('sfs_devices')->where('status','active')
+            ->whereNotNull('secret')->selectRaw('version, count(*) as total')->groupBy('version')->get();
+        foreach ($devices as $device) {
+            $version = preg_replace('/-managed[0-9]+$/','',$device->version ?: '未知');
+            $counts[$version] = ($counts[$version] ?? 0) + $device->total;
+        }
+        arsort($counts);
+        return view('sfs::versions',compact('row','catalog','counts','origins'))->render();
     }
 }

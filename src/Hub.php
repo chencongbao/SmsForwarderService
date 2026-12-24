@@ -82,6 +82,7 @@ class Hub
         abort_unless(in_array($op, ['heartbeat', 'message', 'pulse', 'logout', 'apps', 'diagnostics', 'runtime', 'runlog', 'update'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
         $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature) {
             $d = DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first();
+            abort_if($d && $d->status === 'deleted', 410);
             abort_unless($d && $d->secret, 401);
             $canonical = implode("\n", ['POST', '/api/sms-forwarder/v1/'.$op, $id, $timestamp, $nonce, hash('sha256', $body)]);
             abort_unless(hash_equals(hash_hmac('sha256', $canonical, Crypt::decryptString($d->secret)), $signature), 401);

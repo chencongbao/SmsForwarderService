@@ -27,7 +27,11 @@ class ServiceProvider extends \Illuminate\Support\ServiceProvider
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'sfs');
         $this->publishes([__DIR__.'/../config/sms-forwarder.php' => config_path('sms-forwarder.php')], 'sfs-config');
         if ($this->app->runningInConsole()) {
-            $this->commands([Install::class, Maintain::class]);
+            $this->commands([Install::class, Maintain::class, SyncVersions::class]);
+            $this->callAfterResolving(Schedule::class, static function (Schedule $schedule) {
+                $schedule->command('sms-forwarder:versions')
+                    ->everyFiveMinutes()->withoutOverlapping(2);
+            });
             $this->callAfterResolving(Schedule::class, fn (Schedule $s) => $s->command('sms-forwarder:maintain')->everyMinute()->withoutOverlapping());
         }
         if ($this->app->routesAreCached()) {

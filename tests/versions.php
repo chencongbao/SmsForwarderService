@@ -4,19 +4,19 @@ use Chencongbao\SmsForwarderService\Versions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
-check(str_contains(Versions::render(),'待关联产品'),'initial version view');
+check(str_contains(Versions::render(),'等待首次同步'),'initial version view');
 check(Versions::DOMAIN==='https://apps.phelotto.com' && Versions::productKey('https://apps.phelotto.com/products/luckypay-forwarder')===Versions::PRODUCT,'new distribution origin');
 try {
     Versions::productKey('https://apps.phelotto.com.example.org/products/demo');
     check(false,'bad domain');
 } catch (ValidationException $e) { check(true,'fixed host'); }
 
-$release = ['actions'=>['download'=>Versions::DOMAIN.'/d/rel_demo'],'id'=>'rel_demo','version'=>'3.5.2','build'=>300057,'changelog'=>'<script>demo</script>'];
+$release = ['channel'=>'release','actions'=>['download'=>Versions::DOMAIN.'/d/rel_demo'],'id'=>'rel_demo','version'=>'3.5.2','build'=>300057,'changelog'=>'<script>demo</script>'];
 $android = ['identifier'=>Versions::PACKAGE,'platform'=>'android','published'=>true,'arch'=>'arm64-v8a','releases'=>[$release]];
 $response = ['ok'=>true,'data'=>['product'=>['id'=>'demo','published'=>true],'variants'=>[
     ['identifier'=>'org.example']+$android,['platform'=>'ios']+$android,$android,
 ]]];
-check(str_contains(Versions::render(),'value="luckypay-forwarder"'),'prefill product slug');
+check(!str_contains(Versions::render(),'name="product"'),'no product input');
 $other = 'https://downloads.example.org';
 $alternate = $response;
 foreach ($alternate['data']['variants'] as $i=>$item) {
@@ -26,39 +26,43 @@ try {
     Versions::catalog($alternate,'demo');
     check(false,'no cross domain download');
 } catch (ValidationException $e) { check(true,'reject cross domain download'); }
-Http::fake([
-    $other.'/api/products/demo'=>Http::response($alternate),
-    Versions::DOMAIN.'/api/products/demo'=>Http::response($response),
-    Versions::DOMAIN.'/api/products/blocked'=>Http::response('Forbidden',403),
-    Versions::DOMAIN.'/api/products/html'=>Http::response('<html>wrong site</html>'),
-    Versions::DOMAIN.'/api/products/missing'=>Http::response([],404),
-]);
-foreach (['blocked'=>'HTTP 403','html'=>'JSON','missing'=>'HTTP 404'] as $failedSlug=>$expected) {
-    try {
-        Versions::save(['action'=>'sync','revision'=>0,'product'=>$failedSlug],1);
-        check(false,'must reject '.$failedSlug);
-    } catch (ValidationException $error) {
-        check(str_contains($error->validator->errors()->first(),$expected),'diagnose '.$failedSlug);
-    }
+$response['data']['product']['slug']=Versions::PRODUCT;
+$alternate['data']['product']['slug']=Versions::PRODUCT;
+foreach ([['internal',300099],['release',300052],['beta',300090]] as [$channel,$build]) {
+    $response['data']['variants'][2]['releases'][] = [
+        'id'=>'rel_'.$build,'channel'=>$channel,'build'=>$build,
+        'actions'=>['download'=>Versions::DOMAIN.'/d/rel_'.$build]
+    ]+$release;
 }
-Versions::save(['action'=>'sync','revision'=>0,'product'=>'https://apps.phelotto.com/products/demo?r=rel_demo'],1);
+$empty=$response;
+$empty['data']['variants'][2]['releases']=[];
+Http::fake([
+    $other.'/api/products/'.Versions::PRODUCT=>Http::response($alternate),
+    Versions::DOMAIN.'/api/products/'.Versions::PRODUCT=>Http::sequence()
+        ->push($response)->push($response)->push('Forbidden',403)->push($empty)->push($response)->push($response),
+]);
 $checkUpdate = ['package'=>Versions::PACKAGE,'build'=>300056];
-check(callApi('update',$checkUpdate)->getData()->update===null,'sync does not publish');
-check(str_contains(Versions::render(),'&lt;script&gt;demo'),'escaped release notes');
-$publish = ['action'=>'publish','scope'=>'selected','release'=>'rel_demo','devices'=>[$id]];
-Versions::save($publish+['revision'=>1],1);
+$offer = fn()=>Versions::check($id,$checkUpdate)['update'];
+Versions::scheduledSync();
 check(callApi('update',$checkUpdate,bad:true)->status()===401,'signed update');
-check(callApi('update',$checkUpdate)->getData()->update->id==='rel_demo','pilot update allowed');
-check(callApi('update',$checkUpdate)->getData()->update->download_url===Versions::DOMAIN.'/d/rel_demo','serve verified download URL');
-check(Versions::check('other',$checkUpdate)['update']===null,'other devices excluded');
+check(callApi('update',$checkUpdate)->getData()->update->id==='rel_demo','scheduled sync offers highest public release');
+check(str_contains(Versions::render(),'&lt;script&gt;demo'),'escaped release notes');
+check(Versions::check('other',$checkUpdate)['update']['id']==='rel_demo','all compatible devices');
 foreach ([300057,300058,100056,200056] as $build) {
     check(Versions::check($id,['build'=>$build]+$checkUpdate)['update']===null,'exclude build '.$build);
 }
-Versions::save(['scope'=>'all','revision'=>2]+$publish,1);
-check(Versions::check('other',$checkUpdate)['update']['id']==='rel_demo','publish to all');
-Versions::save(['action'=>'pause','revision'=>3],1);
-check(callApi('update',$checkUpdate)->getData()->update===null,'paused update');
-$syncOther = ['action'=>'sync','origin'=>$other,'product'=>'demo','revision'=>4];
+Versions::save(['action'=>'pause','revision'=>0],1);
+Versions::scheduledSync();
+check($offer()===null && str_contains(Versions::render(),'恢复更新'),'pause persists through automatic sync');
+Versions::save(['action'=>'resume','revision'=>1],1);
+check($offer()['build']===300057,'resume current release');
+Versions::scheduledSync();
+check($offer()===null && str_contains(Versions::render(),'HTTP 403'),'failure suspends stale offer');
+Versions::scheduledSync();
+check($offer()===null && str_contains(Versions::render(),'暂无兼容'),'withdrawn release removed');
+Versions::save(['action'=>'sync','revision'=>2],1);
+check($offer()['build']===300057,'manual refresh restores offer');
+$syncOther = ['action'=>'sync','origin'=>$other,'revision'=>3];
 try {
     Versions::save($syncOther,1);
     check(false,'untrusted server');
@@ -66,9 +70,21 @@ try {
 $hosts = config('sms-forwarder.distribution_hosts');
 config(['sms-forwarder.distribution_hosts'=>['apps.phelotto.com','downloads.example.org']]);
 Versions::save($syncOther,1);
-Versions::save(['revision'=>5]+$publish,1);
-check(callApi('update',$checkUpdate)->getData()->update->download_url===$other.'/d/rel_demo','change download origin without new client');
-check(str_contains(Versions::render(),$other.'/d/rel_demo'),'display actual URL');
+check($offer()['download_url']===$other.'/d/rel_demo','change download origin without new client');
 config(['sms-forwarder.distribution_hosts'=>$hosts]);
-check(Versions::check($id,$checkUpdate)['update']===null,'revoked domain no longer served');
-Versions::save(['action'=>'pause','revision'=>6],1);
+check($offer()===null,'revoked domain no longer served');
+
+$table = Illuminate\Support\Facades\DB::table('sfs_settings')->where('id',1);
+$table->update(['version_catalog'=>json_encode(['origin'=>Versions::DOMAIN,'releases'=>[]]),'version_offer'=>null]);
+Versions::scheduledSync();
+check($offer()===null && str_contains(Versions::render(),'恢复更新'),'migration preserves explicit pause');
+try {
+    Versions::save(['action'=>'publish','revision'=>4],1);
+    check(false,'legacy publish');
+} catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) { check(true,'legacy publish removed'); }
+try {
+    Versions::save(['action'=>'resume','revision'=>1],1);
+    check(false,'stale resume');
+} catch (ValidationException $e) { check($offer()===null,'stale resume rejected'); }
+Versions::save(['action'=>'resume','revision'=>4],1);
+check($offer()['build']===300057,'resume after migration');

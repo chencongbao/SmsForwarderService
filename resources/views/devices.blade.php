@@ -18,12 +18,18 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices .sf-list th{white-space:nowrap;font-weight:600}
 #sf-devices .sf-list th:nth-child(2){width:10%}
 #sf-devices .sf-list th:nth-child(3){width:7%}
-#sf-devices .sf-list th:nth-child(4){width:148px}
+#sf-devices .sf-list th:nth-child(4){width:8%}
 #sf-devices .sf-list th:nth-child(5){width:7%}
 #sf-devices .sf-list th:nth-child(6){width:7%}
 #sf-devices .sf-list th:nth-child(7){width:12%}
 #sf-devices .sf-list th:nth-child(8){width:12%}
-#sf-devices .sf-list th:last-child{width:346px}
+#sf-devices .sf-list th:last-child{width:182px}
+#sf-devices .sf-actions-row form{margin:0}
+#sf-devices .sf-more{position:fixed;inset:auto;margin:0;padding:6px;width:152px;background:white;border:1px solid #dde5ef;border-radius:9px;box-shadow:0 6px 24px #182a4930;max-height:90vh;overflow:auto}
+#sf-devices .sf-list td .sf-more .sf-detail{display:flex;width:100%;height:34px;border:0;padding:0 12px;text-decoration:none;color:#294060}
+#sf-devices .sf-more form{border-top:1px solid #e5ebf2;margin-top:4px;padding-top:4px}
+#sf-devices .sf-list td .sf-more [value=delete_device]{color:#c03333}
+#sf-devices .sf-list td .sf-more [value=delete_device]:hover{background:#fff1f1}
 #sf-devices .sf-list tbody tr[data-device-id]:is(:hover,:focus-within) td{background:#f2f7ff}
 #sf-devices .sf-list td :is(a,small){white-space:normal;overflow-wrap:anywhere}
 #sf-devices .sf-actions-row{display:flex;align-items:center;justify-content:center;gap:6px}

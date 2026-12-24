@@ -204,7 +204,7 @@ check(callApi('register', $reg)->status() === 403, 'single use token');
 $app['router']->getRoutes()->refreshNameLookups();
 foreach (Install::PAGES as $page => $name) {
     if ($page === 'versions') {
-        check(str_contains(\Chencongbao\SmsForwarderService\Versions::render(),'同步版本'),'versions menu');
+        check(str_contains(\Chencongbao\SmsForwarderService\Versions::render(),'刷新版本'),'versions menu');
         continue;
     }
     if ($page === 'enhanced') {
@@ -244,6 +244,21 @@ foreach (Install::PAGES as $page => $name) {
 require __DIR__.'/device-switch.php';
 require __DIR__.'/device-apps.php';
 require __DIR__.'/presence.php';
+$again = $bind(10);
+$id = $again->id;
+$key = $again->secret;
+if ($dir = getenv('SF_PREVIEW_DIR')) file_put_contents($dir.'/device-actions.html', $view([]));
+Dashboard::change('devices', ['action'=>'delete_device','id'=>$id,'stamp'=>$row($again)->revision], 'admin');
+check(callApi('pulse',[])->status()===410 && callApi('heartbeat',[])->status()===410 && callApi('message',[])->status()===410, 'deleted device blocked');
+check(!$row($again)->secret && !$row($again)->installation_hash && !$row($again)->device_profile && !$row($again)->sims, 'device cleared');
+foreach (['sfs_rules','sms_device_policies','sfs_device_apps'] as $table) {
+    check(!DB::table($table)->where('device_id',$id)->exists(), 'removed '.$table);
+}
+check(!str_contains($view([]),'data-device-id="'.$id.'"') && str_contains($view(['device'=>$id]),'A history'), 'hidden with history');
+check(DB::table('sfs_logs')->where('device_id',$id)->where('action','delete_device')->exists(), 'delete audited');
+$replacement = $bind(10);
+check($replacement->id!==$id && $row($replacement)->approval==='pending', 'new registration requires approval');
+
 DB::table('sfs_run_logs')->update(['created_at'=>now()->subDays(31)]);
 DB::table('sfs_diagnostics')->update(['created_at' => now()->subDays(31)]);
 DB::table('sfs_messages')->update(['created_at' => now()->subDays(31)]);

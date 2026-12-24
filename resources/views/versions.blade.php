@@ -1,111 +1,74 @@
 <style>
-#sf-versions{max-width:1000px;margin:auto;color:#243850;line-height:1.6;font-size:15px}
-#sf-versions section{border:1px solid #dfe6ef;border-radius:12px;background:white;padding:20px;margin-bottom:16px}
-#sf-versions h3{font-size:17px;font-weight:600;margin:0 0 12px}
-#sf-versions small{display:block;color:#597086;font-size:13px;margin:6px 0}
-#sf-versions .sv-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-#sf-versions .sv-line input.form-control{flex:1;min-width:200px}
-#sf-versions .sv-release{display:block;padding:12px 8px;margin:0;border-top:1px solid #e6edf4;cursor:pointer;overflow-wrap:anywhere}
-#sf-versions .sv-release:has(:checked){background:#f1f6ff}
-#sf-versions .sv-notes{white-space:pre-wrap;margin-left:22px}
-#sf-versions input{accent-color:#5063ad}
-#sf-versions summary{cursor:pointer;color:#5063ad}
-#sf-versions details{margin:12px 0}
-#sf-versions .sv-devices{max-height:320px;overflow:auto}
-#sf-versions .sv-meta{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0 0 20px}
-#sf-versions .sv-state{border-radius:6px;padding:2px 7px;background:#edf1f6;color:#44566f;font-size:13px}
-#sf-versions .sv-state[data-state="在线"]{background:#e3f7ee;color:#08744d}
-#sf-versions .sv-state[data-state="异常"]{background:#fff2d9;color:#915000}
+#sf-versions{max-width:960px;margin:auto;color:#243850;line-height:1.65;font-size:15px}
+#sf-versions section{background:white;border:1px solid #dfe6ef;border-radius:12px;padding:20px;margin-bottom:16px}
+#sf-versions h3{font-size:17px;font-weight:600;margin:0}
+#sf-versions .sv-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#sf-versions .sv-form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#sf-versions .sv-form select{width:auto;max-width:100%}
+#sf-versions small{display:block;color:#597086;font-size:13px;margin:8px 0}
+#sf-versions .sv-entry{border-top:1px solid #edf1f6;margin-top:12px;padding-top:12px;overflow-wrap:anywhere}
+#sf-versions progress{width:100%;height:10px;accent-color:#5063ad}
 </style>
 <div id="sf-versions">
-@if(session('sf_version_error'))<div class="alert alert-danger">{{ session('sf_version_error') }}</div>@endif
-@if(session('sf_version_saved'))<div class="alert alert-success">版本配置已更新</div>@endif
+@if(session('sf_version_error'))<div class="alert alert-danger">{{ session('sf_version_error') }}</div>
+@elseif(session('sf_version_saved') && empty($catalog['error']))<div class="alert alert-success">版本配置已更新</div>@endif
 <section>
+<div class="sv-line">
 <h3>LUCKYPAY · Android</h3>
-<div class="sv-line"><code>com.luckypay.forwarder</code></div>
-<small>同步只读取版本列表。切换域名前请暂停发布，重新同步后再发布。</small>
-<form method="post" action="{{ admin_url('sms-forwarder/versions') }}" class="sv-line">
+<form method="post" action="{{ admin_url('sms-forwarder/versions') }}" class="sv-form">
+@csrf
+<input type="hidden" name="revision" value="{{ $row->version_revision }}">
+@if($catalog['paused'])
+<strong class="text-warning">已暂停</strong>
+<button class="btn btn-primary" name="action" value="resume">恢复更新</button>
+@else
+<strong>自动更新提示已开启</strong>
+<button class="btn btn-outline-danger" name="action" value="pause">暂停更新</button>
+@endif
+</form>
+</div>
+<small>每 5 分钟同步公开正式版。手机启动时检查一次，也可手动检查。暂停期间继续同步，手机不提示更新。</small>
+<form method="post" action="{{ admin_url('sms-forwarder/versions') }}" class="sv-form">
 @csrf
 <input type="hidden" name="revision" value="{{ $row->version_revision }}">
 <input type="hidden" name="action" value="sync">
-<label>分发域名
-<select class="form-control" name="origin" required>
+<label for="sv-origin">分发平台</label>
+<select id="sv-origin" class="form-control" name="origin" required>
 @foreach($origins as $origin)
-<option value="{{ $origin }}" @selected($origin===session('sf_version_origin', $catalog['origin'] ?? ''))>{{ $origin }}</option>
+<option value="{{ $origin }}" @selected($origin===$catalog['origin'])>{{ $origin }}</option>
 @endforeach
-</select></label>
-<input class="form-control" aria-label="产品标识或分享链接" name="product" required maxlength="500" value="{{ session('sf_version_product') ?? $catalog['key'] ?? \Chencongbao\SmsForwarderService\Versions::PRODUCT }}" placeholder="产品标识或分享链接，例如 luckypay-forwarder">
-<button class="btn btn-primary" type="submit">同步版本</button>
+</select>
+<button class="btn btn-primary">刷新版本</button>
 </form>
-<small>{{ $catalog ? $catalog['name'].' · 最近同步 '.$catalog['at'] : '待关联产品' }}</small>
-</section>
-<section>
-<h3>当前发布</h3>
-@if($offer)
-<div class="sv-line">
-<strong class="text-success">{{ $offer['release']['version'] }}</strong>
-<span>{{ $offer['release']['abi'] }} · {{ $offer['release']['build'] }}</span>
-<span>{{ $offer['devices'] ? '指定 '.count($offer['devices']).' 台设备' : '全部兼容设备' }}</span>
-<form method="post" action="{{ admin_url('sms-forwarder/versions') }}">
-@csrf
-<input type="hidden" name="revision" value="{{ $row->version_revision }}">
-<button class="btn btn-outline-danger" name="action" value="pause">暂停发布</button>
-</form>
-</div>
-<small>{{ $offer['release']['download_url'] ?? '旧版本缺少下载地址，请暂停后重新同步并发布' }}</small>
-<small>{{ $offer['at'] }} · 暂停后不再提示此版本，已安装的设备不受影响。</small>
-@else
-<span>未发布</span><small>手机暂时不会收到新版本提示。</small>
+<small>最近同步 {{ $catalog['attempt'] ?? '等待首次同步' }} · {{ isset($catalog['error']) ? '同步失败' : (isset($catalog['latest']) ? '同步成功' : '待同步') }}</small>
+@if(isset($catalog['error']))
+<div class="alert alert-warning">{{ $catalog['error'] }} 同步成功前暂不提供更新。上次成功同步 {{ $catalog['at'] ?? '暂无' }}</div>
 @endif
 </section>
-@if($catalog)
 <section>
-<h3>选择发布版本</h3>
-<form method="post" action="{{ admin_url('sms-forwarder/versions') }}" onsubmit="return confirm('确认替换当前发布策略？新版本会向所选范围内的兼容设备开放。')">
-@csrf
-<input type="hidden" name="revision" value="{{ $row->version_revision }}">
-<input type="hidden" name="action" value="publish">
-@foreach($catalog['releases'] as $release)
-<label class="sv-release">
-<input required type="radio" name="release" value="{{ $release['id'] }}" @checked($release['id']===($offer['release']['id'] ?? null))>
-<strong>{{ $release['version'] }}</strong> · {{ $release['abi'] }} · 构建号 {{ $release['build'] }} {{ $release['channel'] }}
-<small class="sv-notes">{{ $release['download_url'] ?? '请重新同步获取下载地址' }}</small>
-<small class="sv-notes">{{ $release['notes'] ?: '暂无更新说明' }}</small>
-</label>
-@endforeach
-<hr>
-<div class="sv-line">
-<strong>发布范围</strong>
-<label><input type="radio" name="scope" value="selected" checked> 指定设备</label>
-<label><input type="radio" name="scope" value="all"> 全部兼容设备</label>
+<h3>最新正式版</h3>
+@forelse($catalog['latest'] ?? [] as $release)
+<div class="sv-entry">
+<strong>{{ $release['version'] }}</strong> · {{ $release['abi'] }} · 构建号 {{ $release['build'] }}
+<small style="white-space:pre-wrap">{{ $release['notes'] }}</small>
 </div>
-<div class="sv-devices">
-@forelse($devices as $device)
-@php($state = \Chencongbao\SmsForwarderService\Presence::label($device))
-<label class="sv-release"><input type="checkbox" name="devices[]" value="{{ $device->id }}" @checked(in_array($device->id,$offer['devices'] ?? [],true))>
-{{ $device->name }} · {{ $device->owner_name }} · {{ $device->version ?: '版本未知' }}
-<span class="sv-state" data-state="{{ $state }}">{{ $state }}</span>
-<small class="sv-meta"><span>设备唯一标识 <code>{{ $device->fingerprint ? strtoupper(substr($device->fingerprint,0,16)) : '待重新登录' }}</code></span>
-<span>最后心跳 {{ $device->last_seen ?: '暂无记录' }}</span></small>
-</label>
 @empty
-<small>暂无可选设备</small>
+<small>暂无兼容的公开正式版</small>
 @endforelse
-</div>
-<small>同一时间只发布一个安装包。仅向同架构、低版本的设备提供可选更新。请先在测试设备上验证签名兼容性。</small>
-<button type="submit" class="btn btn-primary">发布更新</button>
-</form>
 </section>
+<section>
+@php($total = array_sum($counts))
+@php($versions = array_column($catalog['latest'] ?? [],'version'))
+<h3>设备版本分布 · {{ $total }} 台</h3>
+@if($total && $versions)
+@php($current = array_sum(array_intersect_key($counts,array_flip($versions))))
+<small>最新版本覆盖率 {{ round(100*$current/$total,1) }}% · {{ $current }} / {{ $total }} 台，按设备最近上报的版本名称统计</small>
+<progress value="{{ $current }}" max="{{ $total }}"></progress>
 @endif
+@forelse($counts as $version=>$count)
+<div class="sv-entry sv-line"><span>{{ $version }}</span><strong>{{ $count }} 台</strong></div>
+@empty
+<small>暂无已登录设备</small>
+@endforelse
+</section>
 </div>
-<script>
-(() => {
-    const root = document.getElementById('sf-versions');
-    const list = root.querySelector('.sv-devices');
-    if (!list) return;
-    root.querySelectorAll('[name=scope]').forEach(input => input.addEventListener('change', () => {
-        list.hidden = root.querySelector('[name=scope]:checked').value === 'all';
-        list.querySelectorAll('input').forEach(box => box.disabled = list.hidden);
-    }));
-})();
-</script>
