@@ -150,6 +150,30 @@ class ForwardRulesTest extends TestCase
             'days' => [1], 'start' => '22:00', 'end' => '06:00'];
     }
 
+    public function test_notification_picker_uses_only_scoped_inventory(): void
+    {
+        $apps=[['name'=>'A & B','package'=>'org.example.user','system'=>false],
+            ['name'=>'System','package'=>'org.example.sys','system'=>true]];
+        $inventory=Crypt::encryptString(json_encode($apps));
+        DB::table('sfs_device_apps')->insert(['device_id'=>$this->id,'inventory'=>$inventory,'synced_at'=>now()]);
+        $class=\Chencongbao\SmsForwarderService\DeviceApps::class;
+        $global=['sync'=>true,'user_apps'=>true];
+        $this->assertSame([], $class::notificationOptions([]));
+        $options=$class::notificationOptions($global);
+        $this->assertSame(['org.example.user'=>'A & B · org.example.user'],$options);
+        $policy=RuleManager::read();
+        $policy['sources']['notification']=['org.example.user','org.example.old'];
+        $html=view('sfs::rules',['policy'=>$policy,'type'=>'notification','page'=>'rules','appOptions'=>$options])->render();
+        $this->assertStringContainsString('name="sources" multiple',$html);
+        $this->assertStringContainsString('A &amp; B · org.example.user',$html);
+        $this->assertSame(1,substr_count($html,'value="org.example.user"'));
+        $this->assertStringContainsString('value="org.example.old" selected',$html);
+        DB::table('sfs_device_apps')->update(['settings'=>json_encode(['sync'=>true,'system_apps'=>true])]);
+        $this->assertSame(['org.example.sys'],array_keys($class::notificationOptions($global)));
+        DB::table('sfs_devices')->update(['approval'=>'disabled']);
+        $this->assertSame([], $class::notificationOptions($global));
+    }
+
     public function test_device_app_override_is_sent_and_global_can_be_restored(): void
     {
         $class = \Chencongbao\SmsForwarderService\DeviceApps::class;
@@ -511,7 +535,9 @@ class ForwardRulesTest extends TestCase
                     $this->assertStringContainsString('type=sms', $html);
                     $this->assertStringContainsString('type=notification', $html);
                 }
-                $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'name="preset"'));
+                $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'name="preset" required'));
+                $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'disabled selected>请选择匹配规则</option>'));
+                $this->assertStringNotContainsString('自定义匹配', $html);
                 $this->assertSame($page === 'rules' && $type !== 'call', str_contains($html, 'id="sf-rule-sources"'));
                 $this->assertSame($page === 'channels', str_contains($html, 'id="sf-picker"'));
                 if ($page === 'channels') {
@@ -537,7 +563,8 @@ class ForwardRulesTest extends TestCase
                         $this->assertStringContainsString($caption, $html);
                     }
                     preg_match_all('/name="match_field" value="([^"]+)"/', $html, $matches);
-                    $this->assertSame(['all', ...array_keys(ForwardRule::FIELDS[$type]), 'multi'], $matches[1]);
+                    $this->assertSame($type==='sms' ? [] : ['all', ...array_keys(ForwardRule::FIELDS[$type]), 'multi'], $matches[1]);
+                    $this->assertSame($type!=='sms', str_contains($html, 'aria-label="匹配字段"'));
                     $this->assertSame($type !== 'notification', str_contains($html, 'type="radio" name="slot"'));
                     $this->assertStringContainsString('<dialog id="sf-dialog"', $html);
                 }
@@ -754,7 +781,7 @@ class ForwardRulesTest extends TestCase
         $before=RuleManager::read();
         foreach (['sms'=>'SHOP','notification'=>'com.example.test'] as $type=>$source) {
             $html=view('sfs::rules',['page'=>'rules','policy'=>$before,'type'=>$type,'sources'=>[$source]])->render();
-            $this->assertStringContainsString('>'.$source.'</textarea>', $html);
+            $this->assertStringContainsString($type==='sms' ? '>'.$source.'</textarea>' : 'value="'.$source.'" selected', $html);
         }
         try {
             RuleManager::save(['revision'=>3,'sources'=>'*'] + $this->sample(),1);

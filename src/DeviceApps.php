@@ -58,6 +58,31 @@ final class DeviceApps
         return hash('sha256', ($row->revision ?? 0).'|'.($global['revision'] ?? 0).'|'.($row->inventory ?? ''));
     }
 
+    public static function notificationOptions(array $global): array
+    {
+        $options = [];
+        $rows = DB::table('sfs_device_apps as a')->join('sfs_devices as d','d.id','=','a.device_id')
+            ->where('d.status','active')->where('d.approval','approved')->where('d.enabled',true)
+            ->whereNotNull('a.inventory')->orderByDesc('a.synced_at')->orderBy('a.device_id')
+            ->select(['a.settings','a.inventory'])->cursor();
+        foreach ($rows as $row) {
+            $settings = empty($row->settings) ? $global : json_decode($row->settings, true);
+            if (empty($settings['sync'])) continue;
+            try {
+                $apps = json_decode(Crypt::decryptString($row->inventory), true, 16, JSON_THROW_ON_ERROR);
+            } catch (\Illuminate\Contracts\Encryption\DecryptException | \JsonException $e) {
+                continue;
+            }
+            foreach ($apps as $app) {
+                if (empty($settings[$app['system'] ? 'system_apps' : 'user_apps'])) continue;
+                $package = $app['package'];
+                if (strlen($package) <= 160) $options[$package] ??= $app['name'].' · '.$package;
+            }
+        }
+        natcasesort($options);
+        return $options;
+    }
+
     public static function render(string $id): string
     {
         $device = DB::table('sfs_devices')->where('id', $id)->where('status', 'active')->first(['id','name']);

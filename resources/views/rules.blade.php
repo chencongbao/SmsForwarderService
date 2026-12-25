@@ -190,7 +190,25 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <div @if($type==='call') hidden @endif>
 @if($type!=='call')
 <label for="sf-rule-sources"><strong>{{ $type==='sms'?'短信来源':'通知来源' }}</strong></label>
-<textarea id="sf-rule-sources" class="form-control" name="sources" rows="3" maxlength="8200" placeholder="{{ $type==='sms'?'每行一个完整号码或发件人，保留区号':'每行一个应用包名，例如 com.example.app' }}">{{ implode(chr(10),$policy['sources'][$type]??[]) }}</textarea>
+@if($type==='notification')
+@php
+    $chosenApps=$policy['sources']['notification']??[];
+    $appOptions=$appOptions??[];
+@endphp
+<select id="sf-rule-sources" class="form-control" name="sources" multiple>
+@foreach($chosenApps as $pkg)
+<option value="{{ $pkg }}" selected>{{ $appOptions[$pkg]??($pkg.'（不在当前清单）') }}</option>
+@endforeach
+@foreach(array_diff_key($appOptions,array_flip($chosenApps)) as $pkg=>$appLabel)
+<option value="{{ $pkg }}">{{ $appLabel }}</option>
+@endforeach
+</select>
+@if(empty($appOptions))
+<div class="sf-note">暂无可选应用。请在设备管理开启应用列表同步，手机授权并同步后刷新此页。</div>
+@endif
+@else
+<textarea id="sf-rule-sources" class="form-control" name="sources" rows="3" maxlength="8200" placeholder="每行一个完整号码或发件人，保留区号">{{ implode(chr(10),$policy['sources'][$type]??[]) }}</textarea>
+@endif
 <div class="sf-note">所有设备的同类规则共用此清单。仅精确匹配，留空暂停此类转发。新增来源需手机确认。</div>
 @endif
 <div class="sf-flex sf-destination">
@@ -215,14 +233,15 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @endif
 @if($type==='sms')
 <label class="sf-inline">短信解析规则
-<select class="form-control" name="preset">
-<option value="">自定义匹配</option>
+<select class="form-control" name="preset" required>
+<option value="" disabled selected>请选择匹配规则</option>
 @foreach($schema::SMS_PRESETS as $code=>$label)
 <option value="{{ $code }}">{{ $label }}</option>
 @endforeach
 </select></label>
 <div id="sf-preset-note" hidden class="sf-note">只匹配 KBL 交易成功短信。输出银行、状态、金额、时间、数字备注和 RRN，不含手机号和客服电话。</div>
 @endif
+@if($type!=='sms')
 <div id="sf-manual" style="display:contents">
 <div class="sf-radio" role="group" aria-label="匹配字段"><strong>匹配字段</strong>
 @foreach(['all'=>'全部'] + $schema::FIELDS[$type] + ['multi'=>'多重匹配'] as $key=>$label)
@@ -238,6 +257,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <strong>匹配的值</strong></div>
 <div id="sf-lines"></div><button type="button" class="btn btn-light btn-sm" data-act="addLine">＋ 添加匹配条件</button></div>
 </div>
+@endif
 <label class="sf-inline">启用该条转发规则<input type="checkbox" role="switch" name="enabled" checked></label>
 <div id="sf-sample" hidden><strong>模拟测试 · 不保存、不发送</strong>
 <div class="sf-grid mt-1">
@@ -329,9 +349,10 @@ function setDestination(channels){
  select.trigger('change.select2');
 }
 function refresh(){
- const preset=!!field('preset')?.value;
- find('#sf-manual').style.display=preset?'none':'contents';
- if(field('preset'))find('#sf-preset-note').hidden=!preset;
+ if(base.type==='sms'){
+  find('#sf-preset-note').hidden=!field('preset').value;
+  return;
+ }
  const key=field('match_field').value,multi=key==='multi',lines=find('#sf-lines');
  find('#sf-criteria').hidden=key==='all';
  field('mode').hidden=!multi;
@@ -362,16 +383,31 @@ function edit(row={}){
  field('enabled').checked=row.enabled!==false;
  if(!isChannel){
   if(field('preset'))field('preset').value=row.preset||'';
-  const conditions=row.preset?[]:row.conditions||[];
-  field('match_field').value=!conditions.length?'all':conditions.length===1?conditions[0].field:'multi';
-  field('mode').value=row.mode==='or'?'or':'and';
-  find('#sf-result').textContent='';find('#sf-lines').replaceChildren();conditions.forEach(addLine);
+  find('#sf-result').textContent='';
+  if(base.type!=='sms'){
+   const conditions=row.conditions||[];
+   field('match_field').value=!conditions.length?'all':conditions.length===1?conditions[0].field:'multi';
+   field('mode').value=row.mode==='or'?'or':'and';
+   find('#sf-lines').replaceChildren();conditions.forEach(addLine);
+  }
   setDestination(row.channels||[]);
+  const jq=window.jQuery;
+  if(base.type==='notification'&&jq?.fn?.select2){
+   const apps=jq(field('sources'));
+   if(!apps.data('select2'))apps.select2({dropdownParent:jq(dialog),width:'100%',multiple:true,
+    closeOnSelect:false,placeholder:'搜索应用名称或包名，可多选',language:{noResults:()=>'未找到已同步的应用'}});
+   apps.trigger('change.select2');
+  }
  }
  refresh();dialog.showModal();find('.sf-body').scrollTop=0;field('name').focus()
 }
 function save(test){
+ if(base.type==='sms'&&!field('preset').value){
+  field('preset').focus();
+  return error('请选择匹配规则');
+ }
  const d=Object.fromEntries(new FormData(form));d.id=editId;d.enabled=field('enabled').checked;
+ if(base.type==='notification')d.sources=Array.from(field('sources').selectedOptions,o=>o.value).join('\n');
  const channel=base.type==='call'?'local':find('#sf-dest').value;
  if(!channel)return error('请选择发送通道');
  d.channels=[channel];d.logic='all';
@@ -379,7 +415,7 @@ function save(test){
  const legacy=previous&&!previous.preset&&!d.preset?previous:{};
  d.template=legacy.template||'';d.pattern=legacy.pattern||'';d.replacement=legacy.replacement||'';
  d.use_template=!!d.template;d.use_replace=!!d.pattern;
- const key=d.match_field;delete d.match_field;delete d.single_op;
+ const key=base.type==='sms'?'all':d.match_field;delete d.match_field;delete d.single_op;
  if(key!=='multi')d.mode=key==='all'?'all':'and';
  d.conditions=d.mode==='all'?[]:Array.from(find('#sf-lines').children,row=>{const [a,b,c]=row.children;return {field:a.value,op:b.value,value:c.value}});
  if(key!=='multi'&&key!=='all')d.conditions=[{...d.conditions[0],field:key}];

@@ -60,7 +60,9 @@ class Dashboard
             abort_unless(is_string($type) && isset(ForwardRule::FORWARD_TYPES[$type]), 404);
             $policy = RuleManager::read();
             $sources = $policy['sources'][$type] ?? [];
-            $html = view('sfs::rules', compact('policy', 'type', 'sources', 'page'))->render();
+            $appOptions = $page === 'rules' && $type === 'notification'
+                ? DeviceApps::notificationOptions($policy['enhanced'] ?? []) : [];
+            $html = view('sfs::rules', compact('policy', 'type', 'sources', 'page', 'appOptions'))->render();
 
             return response($content->header($page === 'channels' ? '发送通道' : '转发规则')->body($html)->render())->header('Cache-Control', 'private, no-store');
         }
@@ -123,6 +125,10 @@ class Dashboard
                     ForwardChannel::parse($r->all(), $old);
 
                     return response()->json(['checked' => true]);
+                }
+                if ($r->input('type') === 'sms' && in_array($r->input('action'), ['save','test'], true)) {
+                    $r->validate(['preset'=>['required','string',\Illuminate\Validation\Rule::in(array_keys(ForwardRule::SMS_PRESETS))]],
+                        ['preset.required'=>'请选择匹配规则','preset.in'=>'请选择有效的匹配规则']);
                 }
                 if ($r->input('action') === 'test') {
                     $rule = ForwardRule::parse($r->all());
