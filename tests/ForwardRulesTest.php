@@ -280,23 +280,52 @@ class ForwardRulesTest extends TestCase
     public function test_global_channel_secrets_are_write_only(): void
     {
         $input = ['execution'=>'phone','provider'=>'webhook','defaults'=>[]] + $this->sample();
-        $private = ['webServer'=>'https://example.invalid/test?token=sample-only','Secret'=>'fixture-value','headers'=>'{"X-Key":"sample-only"}'];
+        $private = ['webServer'=>'https://example.invalid/test?token=sample-only'];
         $saved = ForwardChannel::parse(['protected_fields'=>$private]+$input,null);
         $this->assertStringNotContainsString('sample-only', json_encode($saved));
         $again = ForwardChannel::parse(['protected_fields'=>[]]+$input,$saved);
         $this->assertSame($private,json_decode(Crypt::decryptString($again['sealed']),true));
         $this->assertArrayNotHasKey('sealed',ForwardChannel::summaries(['channels'=>[$again]])[0]);
-        $cleared = ForwardChannel::parse(['clear_fields'=>array_keys($private)]+$input,$again);
-        $this->assertArrayNotHasKey('sealed',$cleared);
+        foreach ([['clear_fields'=>['webServer']], ['defaults'=>['device_signature'=>false]], ['defaults'=>['method'=>0]],
+            ['protected_fields'=>['webServer'=>'https://demo.invalid','Secret'=>'old']],
+            ['protected_fields'=>['headers'=>'{}']], ['protected_fields'=>['webServer'=>'http://demo.invalid']],
+            ['protected_fields'=>['webServer'=>'https://user:pass@demo.invalid']],
+            ['execution'=>'server','target'=>'https://demo.invalid']] as $bad) {
+            try {
+                ForwardChannel::parse($bad+$input,$again);
+                $this->fail('Legacy or invalid Webhook accepted');
+            } catch (\Illuminate\Validation\ValidationException $e) { $this->assertNotEmpty($e->errors()); }
+        }
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         ForwardChannel::parse(['protected_fields'=>['pwd'=>'wrong-provider']]+$input,null);
+    }
+
+    public function test_legacy_webhooks_are_disabled_until_reconfigured(): void
+    {
+        $old = ['provider'=>'webhook','id'=>(string)Str::uuid(),'name'=>'obsolete','enabled'=>true,
+            'target'=>'https://old.invalid/secret','credentials'=>'unused'];
+        $table = DB::table('sms_forwarding_config')->where('id',1);
+        $table->update(['settings'=>json_encode(['channels'=>[$old]])]);
+        $inactive = RuleManager::read()['channels'][0];
+        $this->assertFalse($inactive['enabled']);
+        $this->assertStringNotContainsString('old.invalid',json_encode(ForwardChannel::summaries(['channels'=>[$inactive]])));
+        try {
+            RuleManager::save(['action'=>'channel_toggle','id'=>$old['id']]+$this->sample(),1);
+            $this->fail('Legacy webhook toggle was accepted');
+        } catch (\Illuminate\Validation\ValidationException $e) { $this->assertArrayHasKey('channel',$e->errors()); }
+        RuleManager::save(['action'=>'channel_save','id'=>$old['id'],'provider'=>'webhook','execution'=>'phone',
+            'defaults'=>[], 'protected_fields'=>['webServer'=>'https://new.invalid/hook']]+$this->sample(),1);
+        $new = RuleManager::read()['channels'][0];
+        $this->assertTrue(\Chencongbao\SmsForwarderService\PhoneChannel::signedWebhook($new));
+        $this->assertSame($old['id'],$new['id']);
+        $this->assertArrayNotHasKey('credentials',$new);
     }
 
     public function test_signed_phone_webhook_key_lifecycle(): void
     {
         $url='https://receiver.invalid/hook';
         RuleManager::save(['action'=>'channel_save','provider'=>'webhook','execution'=>'phone',
-            'defaults'=>['device_signature'=>true], 'protected_fields'=>['webServer'=>$url]]+$this->sample(),1);
+            'defaults'=>[], 'protected_fields'=>['webServer'=>$url]]+$this->sample(),1);
         DB::table('sfs_devices')->update(['installation_hash'=>hash('sha256','fixture')]);
         $input=['accepted'=>0,'managed_version'=>5,'channel_settings'=>true];
         $legacy=$this->api('heartbeat',$input)->getData(true);
@@ -307,6 +336,8 @@ class ForwardRulesTest extends TestCase
         $pair=fn()=>openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_EC,'curve_name'=>'prime256v1']);
         $encode=fn($key)=>preg_replace('/-----[^-]+-----|\s/','',openssl_pkey_get_details($key)['key']);
         $public=$encode($pair());
+        $this->assertEmpty($this->api('heartbeat',$input+['webhook_public'=>$public])->getData(true)['channel_settings']);
+        $input['webhook_protocol']='LP-WEBHOOK-1';
         $signed=$input+['webhook_public'=>$public];
         $cfg=$this->api('heartbeat',$signed)->getData(true);
         $this->assertSame(hash('sha256',base64_decode($public)),$cfg['webhook_kid']);
@@ -339,8 +370,8 @@ class ForwardRulesTest extends TestCase
 
     public function test_global_channel_settings_require_signed_bound_login(): void
     {
-        $private = ['webServer'=>'https://example.invalid/test?token=fixture','Secret'=>'fixture-key'];
-        RuleManager::save(['action'=>'channel_save','execution'=>'phone','provider'=>'webhook',
+        $private = ['webServer'=>'https://example.invalid/test?token=fixture-key'];
+        RuleManager::save(['action'=>'channel_save','execution'=>'phone','provider'=>'gotify',
             'defaults'=>[], 'protected_fields'=>$private]+$this->sample(),1);
         $input = ['accepted'=>0,'managed_version'=>5,'channel_settings'=>true];
         $this->assertArrayNotHasKey('channel_settings',$this->api('heartbeat',$input)->getData(true));
@@ -377,7 +408,7 @@ class ForwardRulesTest extends TestCase
                 };
             }
             $result=RuleManager::save(['action'=>'channel_save','revision'=>$revision,'execution'=>'phone',
-                'provider'=>$key,'defaults'=>$defaults]+$sample,1);
+                'provider'=>$key,'defaults'=>$defaults]+($key==='webhook'?['protected_fields'=>['webServer'=>'https://fixture.invalid']]:[])+$sample,1);
             $this->assertSame(++$revision,$result['revision']);
         }
         $old=$this->api('heartbeat',['accepted'=>0,'managed_version'=>4])->getData(true);
@@ -400,7 +431,7 @@ class ForwardRulesTest extends TestCase
     {
         $sample = $this->sample();
         RuleManager::save(['action' => 'sources', 'sources' => 'SHOP'] + $sample, 1);
-        RuleManager::save(['action' => 'channel_save', 'revision' => 2, 'provider' => 'webhook', 'target' => 'https://fixture.invalid/messages', 'key' => 'test-token'] + $sample, 1);
+        RuleManager::save(['action' => 'channel_save', 'revision' => 2, 'provider' => 'gotify', 'target' => 'https://fixture.invalid/messages', 'key' => 'test-token'] + $sample, 1);
         $policy = DevicePolicy::read($this->id);
         $this->assertStringNotContainsString('test-token', json_encode($policy));
         $cid = $policy['channels'][0]['id'];
@@ -424,7 +455,7 @@ class ForwardRulesTest extends TestCase
             {
                 $this->sent[] = $data;
 
-                return [];
+                return ['id'=>1];
             }
         };
         app()->instance(ChannelDelivery::class, $fake);
@@ -433,7 +464,7 @@ class ForwardRulesTest extends TestCase
         }
         $this->assertSame('sent', $this->api('message', $message)->getData(true)['delivery']);
         $this->assertSame('duplicate', $this->api('message', $message)->getData(true)['delivery']);
-        $this->assertSame([['title' => '提醒', 'body' => '提醒 SIM-1 Ready ***']], $fake->sent);
+        $this->assertSame([['title' => '提醒', 'message' => '提醒 SIM-1 Ready ***']], $fake->sent);
         $this->assertSame(1, DB::table('sfs_messages')->count());
         RuleManager::save(['action' => 'delete', 'id' => $rule['id'], 'revision' => 4] + $sample, 1);
         $this->assertNull(ForwardRule::first(DevicePolicy::read($this->id), $message));
@@ -447,7 +478,7 @@ class ForwardRulesTest extends TestCase
         $device = $devices->first();
         $sources = ['SHOP'];
         RuleManager::save($this->sample(), 1);
-        RuleManager::save(['revision' => 2, 'action' => 'channel_save', 'provider' => 'webhook', 'name' => '运营通知', 'target' => 'https://example.invalid/hook', 'key' => 'never-render-this-value'] + $this->sample(), 1);
+        RuleManager::save(['revision' => 2, 'action' => 'channel_save', 'provider' => 'webhook', 'execution'=>'phone', 'defaults'=>[], 'name' => '运营通知', 'protected_fields'=>['webServer'=>'https://example.invalid/never-render-this-value']] + $this->sample(), 1);
         RuleManager::save(['revision' => 3, 'action' => 'channel_save', 'provider' => 'email', 'enabled' => false, 'name' => '邮件提醒', 'target' => 'test@example.com'] + $this->sample(), 1);
         $policy = DevicePolicy::read($this->id);
         foreach (['channels', 'rules'] as $page) {
@@ -466,7 +497,9 @@ class ForwardRulesTest extends TestCase
                     $this->assertSame(16, substr_count($html, 'data:image/webp;base64,'));
                     $this->assertStringContainsString('请选择发送通道类型', $html);
                     $this->assertStringContainsString('<dialog id="sf-native"', $html);
-                    $this->assertStringContainsString('<dialog id="sf-hook"', $html);
+                    $this->assertStringNotContainsString('<dialog id="sf-hook"', $html);
+                    $this->assertStringContainsString('ECDSA P-256',$html);
+                    $this->assertSame(['webServer'],array_column(\Chencongbao\SmsForwarderService\ChannelForms::definitions()['webhook']['fields'],'key'));
                     $this->assertStringNotContainsString('id="sf-dialog"', $html);
                 } else {
                     foreach (['添加转发规则','启用该条转发规则','启用自定义模版','启用正则替换内容','丢弃','保存','测试'] as $caption) {
@@ -486,7 +519,7 @@ class ForwardRulesTest extends TestCase
                 $this->assertStringContainsString($page === 'rules' ? '添加'.ForwardRule::TYPES[$type].'规则' : '新增通道', $html);
                 $this->assertStringNotContainsString('@json(', $html);
                 $this->assertStringNotContainsString('never-render-this-value', $html);
-                $this->assertStringNotContainsString($policy['channels'][0]['credentials'], $html);
+                $this->assertStringNotContainsString($policy['channels'][0]['sealed'], $html);
                 if (getenv('SF_PREVIEW_DIR')) {
                     file_put_contents(getenv('SF_PREVIEW_DIR')."/$page-$type.html", $html);
                 }
@@ -542,7 +575,7 @@ class ForwardRulesTest extends TestCase
                 }
             }
         };
-        $policy = ['zone' => 'UTC', 'channels' => array_map(fn ($id) => ['id' => $id, 'enabled' => $id !== 'x'], ['a', 'b', 'c', 'x'])];
+        $policy = ['zone' => 'UTC', 'channels' => array_map(fn ($id) => ['id' => $id, 'provider'=>'gotify','enabled' => $id !== 'x'], ['a', 'b', 'c', 'x'])];
         $r = ForwardRule::parse($this->sample());
         $message = ['received_at' => 1700000000, 'revision' => 1, 'content' => 'test'];
         foreach ([
@@ -594,9 +627,16 @@ class ForwardRulesTest extends TestCase
             }
         };
         foreach (ForwardChannel::PROVIDERS as $p => $schema) {
+            if ($p==='webhook') {
+                try {
+                    ForwardChannel::parse(['provider'=>$p,'target'=>'https://example.invalid']+$this->sample(),null);
+                    $this->fail('unsigned delivery allowed');
+                } catch (\Illuminate\Validation\ValidationException $e) { $this->assertArrayHasKey('execution',$e->errors()); }
+                continue;
+            }
             $target = match ($p) {
                 'sms' => '+1234567890','scheme' => 'https://example.invalid/?text={content}','socket' => 'example.invalid:443',
-                'email' => 'demo@example.invalid','webhook','bark','gotify' => 'https://example.invalid','telegram' => '-123',
+                'email' => 'demo@example.invalid','bark','gotify' => 'https://example.invalid','telegram' => '-123',
                 default => 'test',
             };
             $channel = ForwardChannel::parse(['provider' => $p, 'name' => 'test', 'target' => $target, 'enabled' => true,
@@ -605,7 +645,6 @@ class ForwardRulesTest extends TestCase
             $input = match ($p) {
                 'sms' => ['sim' => '2', 'offline' => true],'scheme' => ['encode' => 'base64'],
                 'socket' => ['packet' => 'text', 'suffix' => 'crlf'],'email' => ['alias' => '发件人', 'subject' => '主题 {title}'],
-                'webhook' => ['method' => 'PATCH', 'body' => 'form', 'response' => 'ok', 'body_key' => 'message'],
                 'telegram' => ['thread' => '32', 'format' => 'HTML'], 'ding' => ['users' => 'alice,bob'], 'ding_app' => ['format' => 'markdown'],
                 'wework' => ['all' => true], 'wework_app' => ['party' => '12,34'], 'feishu' => ['format' => 'interactive'],
                 'feishu_app' => ['receive' => 'chat_id'], 'bark' => ['badge' => '0'], 'gotify' => ['priority' => '7'],
@@ -626,7 +665,6 @@ class ForwardRulesTest extends TestCase
             $last = end($sender->requests);
             $d = $last['data'];
             match ($p) {
-                'webhook' => $this->assertSame(['PATCH', true, 'ok', '模拟消息'], [$last['method'], $last['form'], $last['expected'], $d['message']]),
                 'telegram' => $this->assertSame([32, 'HTML'], [$d['message_thread_id'], $d['parse_mode']]),
                 'ding' => $this->assertSame(['alice', 'bob'], $d['at']['atUserIds']),
                 'ding_app' => $this->assertSame('sampleMarkdown', $d['msgKey']),

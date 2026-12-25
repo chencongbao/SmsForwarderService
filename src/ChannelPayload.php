@@ -21,8 +21,6 @@ final class ChannelPayload
         $users = isset($o['users']) ? explode(',', $o['users']) : [];
         $mobiles = isset($o['mobiles']) ? explode(',', $o['mobiles']) : [];
         switch ($provider) {
-            case 'webhook':
-                return [($o['title_key'] ?? 'title') => $data['title'], ($o['body_key'] ?? 'body') => $data['body']];
             case 'telegram':
                 if (isset($o['thread'])) {
                     $data['message_thread_id'] = (int) $o['thread'];

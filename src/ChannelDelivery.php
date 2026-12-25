@@ -21,7 +21,7 @@ class ChannelDelivery
             }
             $channel = $channels[$id] ?? null;
             $ok = $id === 'archive';
-            if ($channel && $channel['enabled'] && ($channel['execution'] ?? '') !== 'phone') {
+            if ($channel && $channel['provider'] !== 'webhook' && $channel['enabled'] && ($channel['execution'] ?? '') !== 'phone') {
                 try {
                     $this->send($channel, $rule['name'], $body);
                     $ok = true;
@@ -92,13 +92,6 @@ class ChannelDelivery
                 }
 
                 return;
-            case 'webhook':
-                $url = $to;
-                if ($key !== '') {
-                    $headers[] = 'Authorization: Bearer '.$key;
-                }
-                $payload = compact('title', 'body');
-                break;
             case 'telegram':
                 $url = "https://api.telegram.org/bot{$key}/sendMessage";
                 $payload = ['chat_id' => $to, 'text' => $text, 'disable_web_page_preview' => true];
@@ -170,8 +163,7 @@ class ChannelDelivery
             default: throw new RuntimeException;
         }
         $payload = ChannelPayload::format($p, $options, $payload, $title, $text);
-        $result = $this->request($url, $payload, $headers, $p === 'serverchan' || ($options['body'] ?? '') === 'form',
-            $options['method'] ?? 'POST', $options['response'] ?? '');
+        $result = $this->request($url, $payload, $headers, $p === 'serverchan');
         $success = match ($p) {
             'telegram' => ($result['ok'] ?? false) === true,
             'ding','wework','wework_app' => ($result['errcode'] ?? -1) === 0,
@@ -179,7 +171,7 @@ class ChannelDelivery
             'pushplus','bark' => ($result['code'] ?? -1) === 200,
             'gotify' => isset($result['id']),
             'ding_app' => ! empty($result['processQueryKey']),
-            'webhook' => true,default => false,
+            default => false,
         };
         if (! $success) {
             throw new RuntimeException;

@@ -16,7 +16,7 @@ final class ForwardChannel
         'sms' => ['短信（手机确认）', '接收号码（多个用英文逗号分隔）', ''],
         'scheme' => ['URL Scheme（手机确认）', '应用链接或 HTTPS 地址，使用 {content} 插入正文', ''],
         'socket' => ['Socket · TCP/TLS', '公网域名:端口（TLS，换行分隔 JSON）', ''],
-        'webhook' => ['Webhook', 'HTTPS 地址（不含密钥）', 'Bearer 令牌（选填）'],
+        'webhook' => ['Webhook', 'Webhook 地址'],
         'email' => ['邮件', '收件邮箱（使用 服务端 邮件服务）', ''],
         'telegram' => ['Telegram', '聊天 ID 或 @频道', 'Bot Token'],
         'ding' => ['钉钉群机器人', '群名称', 'Access Token', '加签密钥（选填）'],
@@ -35,6 +35,9 @@ final class ForwardChannel
     {
         if (($input['execution'] ?? '') === 'phone') {
             return PhoneChannel::parse($input, $old);
+        }
+        if (($input['provider'] ?? '') === 'webhook') {
+            throw ValidationException::withMessages(['execution'=>'Webhook 只允许手机签名发送']);
         }
         if (($old['execution'] ?? '') === 'phone') {
             throw ValidationException::withMessages(['execution'=>'手机通道不能改为服务端执行']);
@@ -81,7 +84,7 @@ final class ForwardChannel
         if ($p === 'email' && ! filter_var($target, FILTER_VALIDATE_EMAIL)) {
             $error('请填写有效邮箱');
         }
-        if (in_array($p, ['webhook', 'bark', 'gotify'], true)) {
+        if (in_array($p, ['bark', 'gotify'], true)) {
             $url = parse_url($target);
             if (! filter_var($target, FILTER_VALIDATE_URL) || ($url['scheme'] ?? '') !== 'https' ||
                 ! empty(array_intersect_key($url, array_flip(['pass', 'user', 'query', 'fragment']))) ||
@@ -92,7 +95,7 @@ final class ForwardChannel
         $prior = $old && $old['provider'] === $p && $old['target'] === $target ? json_decode(Crypt::decryptString($old['credentials']), true) : [];
         $key = trim($a['key'] ?? '') ?: ($prior['key'] ?? '');
         $secret = trim($a['secret'] ?? '') ?: ($prior['secret'] ?? '');
-        if (! in_array($p, ['email', 'webhook', 'sms', 'scheme', 'socket'], true) && ! $key) {
+        if (! in_array($p, ['email', 'sms', 'scheme', 'socket'], true) && ! $key) {
             $error('请填写通道凭据');
         }
         if (str_ends_with($p, '_app') && ! $secret) {

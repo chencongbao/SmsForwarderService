@@ -26,6 +26,12 @@ final class RuleManager
                 $policy['forward'][$type][$index] = ['start'=>'00:00', 'end'=>'00:00', 'days'=>[]] + $rule;
             }
         }
+        foreach ($policy['channels'] ?? [] as $index=>$channel) {
+            if ($channel['provider']==='webhook' && !PhoneChannel::signedWebhook($channel)) {
+                $policy['channels'][$index] = ['enabled'=>false,'target'=>'旧通道已停用，请编辑并重新填写地址',
+                    'defaults'=>[], 'configured'=>[], 'options'=>[]] + $channel;
+            }
+        }
         return $policy;
     }
 
@@ -112,6 +118,9 @@ final class RuleManager
                         }
                         array_splice($channels, $pos, 1);
                     } elseif ($action === 'channel_toggle') {
+                        if ($channels[$pos]['provider']==='webhook' && !PhoneChannel::signedWebhook($channels[$pos])) {
+                            throw ValidationException::withMessages(['channel'=>'请先编辑并保存签名 Webhook 地址']);
+                        }
                         $channels[$pos]['enabled'] = ! $channels[$pos]['enabled'];
                     } else {
                         $channel = ForwardChannel::parse($data, $id ? $channels[$pos] : null);

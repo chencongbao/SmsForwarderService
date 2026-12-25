@@ -11,9 +11,9 @@ use Illuminate\Validation\ValidationException;
 final class PhoneChannel
 {
     public const PRIVATE_FIELDS = [
-        'token','secret','Secret','pwd','sender_keystore','sender_password','encryption_key','encryption_iv',
+        'token','secret','pwd','sender_keystore','sender_password','encryption_key','encryption_iv',
         'webHook','webhook','apiToken','server','webServer','sendKey','appSecret','app_secret',
-        'proxyUsername','proxyPassword','username','password','url_scheme','headers','callbackUrl',
+        'proxyUsername','proxyPassword','username','password','url_scheme','callbackUrl',
     ];
 
     public static function parse(array $input, ?array $old = null): array
@@ -25,6 +25,10 @@ final class PhoneChannel
             'clear_fields.*'=>'string','enabled'=>'required|boolean', 'defaults'=>'present|array', 'key'=>'prohibited',
             'secret'=>'prohibited','credentials'=>'prohibited','target'=>'prohibited','options'=>'prohibited',
         ])->validate();
+        if ($a['provider']==='webhook' && $old && !self::signedWebhook($old)) {
+            // Require a fresh address. Never reuse old templates, URLs or secrets.
+            $old = null;
+        }
         $fields = [];
         foreach ($schemas[$a['provider']]['fields'] as $f) {
             if ($f['key'] !== 'heading' && !in_array($f['key'],self::PRIVATE_FIELDS,true)) {
@@ -68,15 +72,6 @@ final class PhoneChannel
                     $fail('请填写完整的 HTTPS 地址');
                 }
             }
-            if ($key==='headers') {
-                $headers = json_decode($v);
-                if (!is_object($headers)) $fail('Headers 格式错误');
-                foreach ($headers as $header=>$value) {
-                    if (!preg_match('/^[a-zA-Z0-9_-]+$/D',$header) || !is_string($value) || preg_match('/[[:cntrl:]]/',$value)) {
-                        $fail('请求头名称或内容无效');
-                    }
-                }
-            }
             if ($key==='sender_keystore' && str_starts_with(trim($v),'/')) $fail('请填写证书内容，不能指定手机文件路径');
             $private[$key]=$v;
         }
@@ -87,18 +82,16 @@ final class PhoneChannel
                 $fail('请填写带主机名的应用链接或 HTTPS 地址');
             }
         }
-        if (isset($a['protected_fields']) && in_array($a['provider'], ['webhook','gotify'],true) && empty($private['webServer'])) {
+        if ($a['provider']==='gotify' && isset($a['protected_fields']) && empty($private['webServer'])) {
             $fail('请填写 Webhook Server 地址');
         }
-        if ($a['provider']==='webhook' && !empty($defaults['device_signature'])) {
+        if ($a['provider']==='webhook') {
             $url = parse_url($private['webServer'] ?? '');
-            if (empty($url['host']) || isset($url['user']) || isset($url['pass']) || isset($url['fragment'])) {
+            if (strtolower($url['scheme'] ?? '')!=='https' || empty($url['host']) || isset($url['user']) || isset($url['pass']) || isset($url['fragment'])) {
                 $fail('设备签名需要不含账号、密码和片段的 HTTPS 地址');
             }
             $defaults = ['device_signature'=>true];
             $private = ['webServer'=>$private['webServer']];
-        } else {
-            unset($defaults['device_signature']);
         }
         $sealed = $private ? [
             'sealed'=>Crypt::encryptString(json_encode($private, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)),
@@ -108,13 +101,20 @@ final class PhoneChannel
             'target'=>'手机确认后执行','execution'=>'phone','defaults'=>$defaults,'options'=>[]] + $sealed;
     }
 
-    /** Only for the signed heartbeat of a logged-in, owner-verified installation. */
+    // Protocol marker is server-owned. It is never a user-selectable setting.
+    public static function signedWebhook(array $channel): bool
+    {
+        return ($channel['provider'] ?? '')==='webhook' && ($channel['execution'] ?? '')==='phone'
+            && ($channel['defaults'] ?? [])===['device_signature'=>true]
+            && !empty($channel['settings_version']) && ($channel['configured'] ?? [])===['webServer'];
+    }
+
     public static function forBoundPhone(array $channels, bool $signed = false): array
     {
         $out = [];
         foreach ($channels as $channel) {
             if (($channel['execution'] ?? '') !== 'phone' || !$channel['enabled'] || empty($channel['sealed'])) continue;
-            if (!$signed && !empty($channel['defaults']['device_signature'])) continue;
+            if ($channel['provider']==='webhook' && (!$signed || !self::signedWebhook($channel))) continue;
             $out[$channel['id']] = json_decode(Crypt::decryptString($channel['sealed']), true, 32, JSON_THROW_ON_ERROR);
         }
         return $out;

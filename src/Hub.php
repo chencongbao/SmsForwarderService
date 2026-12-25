@@ -138,7 +138,9 @@ class Hub
                 $a += DeviceProfile::sync($d, $data);
                 $config['config_stamp'] = self::configStamp($d, $policy, $enhanced);
                 if (($data['channel_settings'] ?? false) === true && $d->installation_hash) {
-                    $kid = WebhookKeys::enroll($d,$data['webhook_public'] ?? null);
+                    // Earlier clients could still issue unsigned channel tests.
+                    $kid = ($data['webhook_protocol'] ?? null) === 'LP-WEBHOOK-1'
+                        ? WebhookKeys::enroll($d,$data['webhook_public'] ?? null) : null;
                     if ($kid !== null) $config['webhook_kid'] = $kid;
                     $config['channel_settings'] = PhoneChannel::forBoundPhone($policy['channels'] ?? [], $kid !== null);
                 }

@@ -38,8 +38,7 @@ final class WebhookKeys
         abort_unless($row,404);
         $channels = DevicePolicy::read($device)['channels'] ?? [];
         foreach ($channels as $item) {
-            if ($item['id']!==$channel || !$item['enabled'] || $item['provider']!=='webhook' ||
-                ($item['execution'] ?? '')!=='phone' || empty($item['defaults']['device_signature'])) continue;
+            if ($item['id']!==$channel || !$item['enabled'] || !PhoneChannel::signedWebhook($item)) continue;
             return response()->json([
                 'device'=>$device, 'channel'=>$channel, 'version'=>$item['settings_version'],
                 'kid'=>hash('sha256',base64_decode($row->webhook_public,true)),

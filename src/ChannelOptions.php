@@ -24,10 +24,7 @@ final class ChannelOptions
             'socket' => ['packet' => ['TCP / TLS 报文', 'json', ['json' => 'JSON', 'text' => '纯文本']],
                 'suffix' => ['报文结束符', 'lf', ['lf' => 'LF', 'crlf' => 'CRLF', 'none' => '无']],
                 'charset' => ['发送编码', 'UTF-8', ['UTF-8' => 'UTF-8', 'GB18030' => 'GB18030']]],
-            'webhook' => ['method' => ['请求方式', 'POST', ['POST' => 'POST', 'PUT' => 'PUT', 'PATCH' => 'PATCH']],
-                'body' => ['参数格式', 'json', ['json' => 'JSON', 'form' => '表单']],
-                'title_key' => ['标题参数名', 'title', 'identifier'], 'body_key' => ['正文参数名', 'body', 'identifier'],
-                'response' => ['响应须包含', '', 'text', '留空只检查 HTTP 状态']],
+            'webhook' => [],
             'email' => $title + ['alias' => ['发件人昵称', '', 'text'], 'format' => ['正文格式', 'text', ['text' => '纯文本', 'html' => 'HTML（正文转义）']]],
             'telegram' => ['format' => ['解析模式', 'text', ['text' => '纯文本', 'HTML' => 'HTML', 'Markdown' => 'Markdown']],
                 'thread' => ['话题 ID', '', 'number'], 'silent' => ['静默通知', false, 'checkbox']],
@@ -93,9 +90,6 @@ final class ChannelOptions
             if ($value !== $default) {
                 $out[$key] = $value;
             }
-        }
-        if ($provider === 'webhook' && ($out['title_key'] ?? 'title') === ($out['body_key'] ?? 'body')) {
-            $fail('标题与正文参数名不能相同');
         }
         if ($provider === 'pushplus' && (($out['channel'] ?? 'wechat') === 'webhook') !== isset($out['webhook'])) {
             $fail('仅 Webhook 渠道需要填写 Webhook 编码');

@@ -161,7 +161,6 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @endif
 </section>
 @if($isChannel)
-@include('sfs::webhook')
 @include('sfs::channel-form')
 <dialog id="sf-picker" aria-labelledby="sf-picker-title">
 <h4 id="sf-picker-title">请选择发送通道类型</h4>
@@ -274,13 +273,11 @@ function showStatus(status){
  empty.textContent=visible==='enabled'?'暂无已启用的通道':'暂无已禁用的通道';
 }
 if(isChannel)showStatus(new URL(location.href).searchParams.get('status'));
-@include('sfs::webhook-script')
 const channelForms=@json($channelForms);
 @include('sfs::channel-form-script')
 @include('sfs::phone-channel-script')
 function error(msg){
  if(nativeDialog?.open){nativeDialog.querySelector('[role=status]').textContent=msg;return}
- if(hook?.open){hook.querySelector('[role=status]').textContent=msg;return}
  const el=find(dialog?.open?'.sf-form-error':'.sf-error');el.hidden=!msg;el.textContent=msg;if(msg)el.scrollIntoView({block:'center'})}
 async function post(action,data){
  if(pending)return;
@@ -288,7 +285,7 @@ async function post(action,data){
  try{
   const res=await fetch(@json(admin_url('sms-forwarder/'.$page)),{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':@json(csrf_token())},body:JSON.stringify({...base,...data,action,_token:@json(csrf_token())})});
   const reply=await res.json().catch(()=>({}));
-  if(action==='channel_check' && res.ok && reply.checked){(nativeDialog?.open?nativeDialog.querySelector('[role=status]'):hook?.open?hook.querySelector('[role=status]'):find('.sf-error')).textContent='字段格式正确，未发送消息';return}
+  if(action==='channel_check' && res.ok && reply.checked){(nativeDialog?.open?nativeDialog.querySelector('[role=status]'):find('.sf-error')).textContent='字段格式正确，未发送消息';return}
   if(!res.ok||(!reply.revision&&action!=='test')||(action==='test'&&reply.matched===undefined))throw Error(reply.message||'保存失败，请刷新页面后重试');
   if(action==='test'){find('#sf-result').textContent=reply.matched?'已匹配\n'+reply.output:'未匹配，请检查条件和启用状态';find('#sf-result').scrollIntoView({block:'nearest'})}
   else {
@@ -335,10 +332,10 @@ function refresh(){
 }
 function edit(row={}){
  if(isChannel){
-  if(!row.id||row.execution==='phone')return openPhone(row);
+  if(row.provider==='webhook'||!row.id||row.execution==='phone')return openPhone(row);
   if(confirm('切换为手机执行？请在后台重新填写凭据。保存后，所有登录绑定的手机均可同步凭据，服务端停止代发。点取消可继续编辑原通道。'))return openPhone(row);
   nativeDialog.querySelector('[value=check]').textContent='检查配置';
-  return row.provider==='webhook'?openHook(row):openNative(row);
+  return openNative(row);
  }
  error('');find('.sf-form-error').hidden=true;form.reset();editId=row.id||null;form.querySelectorAll('details').forEach(d=>d.open=false);
  find('#sf-subtitle').textContent=editId?'编辑转发规则':'添加转发规则';
