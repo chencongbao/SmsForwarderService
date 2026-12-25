@@ -132,8 +132,6 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 <tr><td class="sf-empty" colspan="4">暂无诊断记录</td></tr>
 @endforelse
 </tbody></table></div>
-@elseif($type==='call')
-<div class="sf-empty">通话日志仅保存在手机上，请在该设备的「首页 → 通话」查看。</div>
 @else
 <div class="table-responsive"><table class="table table-hover">
 <thead><tr><th>接收时间</th><th>{{ $type==='sms'?'发件人':'应用包名' }}</th><th>内容</th><th>状态</th></tr></thead>

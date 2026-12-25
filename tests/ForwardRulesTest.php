@@ -56,7 +56,7 @@ class ForwardRulesTest extends TestCase
         $this->assertStringNotContainsString('短信乙', $sms);
         $this->assertStringNotContainsString('应用甲', $sms);
         $this->assertStringContainsString('应用甲', $render($params+['type'=>'notification']));
-        $this->assertStringContainsString('仅保存在手机', $render($params+['type'=>'call']));
+        $this->assertSame($sms, $render($params+['type'=>'call']));
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface::class);
         $render(['device'=>(string) Str::uuid()]);
     }

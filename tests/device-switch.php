@@ -29,6 +29,8 @@ check(callApi('heartbeat', ['accepted'=>0])->status() === 200 && $row($two)->onl
 $view = fn ($params) => DeviceOverview::render(Request::create('/devices','GET',$params));
 $list = $view([]);
 check(!str_contains($list,'所属金主') && str_contains($list,$one->device_code), 'device code replaces owner column');
+$legacyLog = $view(['device'=>$one->id,'type'=>'call']);
+check(!str_contains($legacyLog,'type=call') && !str_contains($legacyLog,'通话日志') && str_contains($legacyLog,'A history'), 'legacy call tab opens SMS logs');
 check(str_contains($view(['device'=>$one->id]),'A history') && !str_contains($view(['device'=>$two->id]),'A history'), 'history retained and isolated');
 check(callApi('logout',[])->status()===200,'disconnect second device');
 $back = $bind(10);

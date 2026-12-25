@@ -11,8 +11,9 @@ final class DeviceOverview
 {
     public static function render(Request $request, bool $snapshot = false): string|array
     {
-        $tabs = ['sms' => '短信', 'call' => '通话', 'notification' => '应用', 'diagnostics' => '诊断', 'runlog' => '运行日志'];
+        $tabs = ['sms' => '短信', 'notification' => '应用', 'diagnostics' => '诊断', 'runlog' => '运行日志'];
         $type = $request->query('type', 'sms');
+        if ($type === 'call') $type = 'sms'; // Legacy device log links.
         $id = $request->query('device');
         abort_if($snapshot && ($id !== null || $request->has('edit')), 400);
         $device = null;
@@ -42,7 +43,7 @@ final class DeviceOverview
                     ->orderByDesc('occurred_at')->orderByDesc('id')
                     ->simplePaginate(30, ['occurred_at','type','outcome','created_at']);
             } else {
-                $rows = $type === 'call' ? null : DB::table('sfs_messages')
+                $rows = DB::table('sfs_messages')
                     ->where('device_id', $id)->where('type', $type)->latest('id')
                     ->simplePaginate(30, ['created_at', 'payload']);
                 foreach ($rows ?? [] as $row) {
