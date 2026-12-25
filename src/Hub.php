@@ -18,10 +18,16 @@ class Hub
 
     public static function audit(string $action, ?string $id = null, string $actor = 'device'): void
     {
-        if ($id && in_array($action, ['offline','recovered','logout','owner.switched'],true)) {
-            RunLog::system($id,$action);
-        }
-        DB::table('sfs_logs')->insert(['action' => $action, 'device_id' => $id, 'actor' => $actor, 'created_at' => now()]);
+        // A delivery or event callback may finish after the device has been removed.
+        DB::transaction(function () use ($action, $id, $actor) {
+            if ($id && !DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first()) {
+                return;
+            }
+            if ($id && in_array($action, ['offline','recovered','logout','owner.switched'],true)) {
+                RunLog::system($id,$action);
+            }
+            DB::table('sfs_logs')->insert(['action' => $action, 'device_id' => $id, 'actor' => $actor, 'created_at' => now()]);
+        });
     }
 
     public static function url(): string
@@ -53,8 +59,8 @@ class Hub
         $aad = implode("\n", ['POST', '/api/sms-forwarder/v1/'.$op, $id, $timestamp, $nonce]);
         $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature, $aad, &$root) {
             $d = DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first();
-            abort_if($d && $d->status === 'deleted', 410);
-            abort_unless($d && $d->secret, 401);
+            abort_if(!$d || $d->status === 'deleted', 410);
+            abort_unless($d->secret, 401);
             $secret = Crypt::decryptString($d->secret);
             abort_unless(str_starts_with($secret,'v2:'),401);
             $canonical = $aad."\n".hash('sha256',$body);

@@ -235,14 +235,28 @@ $again = $bind(10);
 $id = $again->id;
 $key = $again->secret;
 if ($dir = getenv('SF_PREVIEW_DIR')) file_put_contents($dir.'/device-actions.html', $view([]));
+$fpBefore = $row($again)->fingerprint;
+$otherBefore = DB::table('sfs_logs')->where('device_id',$two->id)->count();
+try {
+    Dashboard::change('devices', ['action'=>'delete_device','id'=>$id,'stamp'=>-1], 'admin');
+    throw new RuntimeException('stale deletion accepted');
+} catch (HttpExceptionInterface $e) {
+    check($e->getStatusCode()===409 && $row($again) && str_contains($view(['device'=>$id]),'A history'), 'stale deletion blocked');
+}
+DB::beginTransaction();
+DB::table('sfs_devices')->where('id',$two->id)->update(['fingerprint'=>$fpBefore]);
+Dashboard::change('devices', ['action'=>'delete_device','id'=>$id,'stamp'=>$row($again)->revision], 'admin');
+check(DB::table('sfs_installations')->where('fingerprint',$fpBefore)->exists(), 'shared installation preserved');
+DB::rollBack();
 Dashboard::change('devices', ['action'=>'delete_device','id'=>$id,'stamp'=>$row($again)->revision], 'admin');
 check(callApi('pulse',[])->status()===410 && callApi('heartbeat',[])->status()===410 && callApi('message',[])->status()===410, 'deleted device blocked');
-check(!$row($again)->secret && !$row($again)->installation_hash && !$row($again)->device_profile && !$row($again)->sims, 'device cleared');
-foreach (['sfs_rules','sms_device_policies','sfs_device_apps'] as $table) {
+check($row($again) === null && !DB::table('sfs_installations')->where('fingerprint',$fpBefore)->exists(), 'deleted device and installation absent');
+Hub::audit('listener.failed',$id,'system');
+foreach (['sfs_rules','sms_device_policies','sfs_device_apps','sfs_nonces','sfs_messages','sfs_diagnostics','sfs_run_logs','sfs_logs'] as $table) {
     check(!DB::table($table)->where('device_id',$id)->exists(), 'removed '.$table);
 }
-check(!str_contains($view([]),'data-device-id="'.$id.'"') && str_contains($view(['device'=>$id]),'A history'), 'hidden with history');
-check(DB::table('sfs_logs')->where('device_id',$id)->where('action','delete_device')->exists(), 'delete audited');
+check(!str_contains($view([]),'data-device-id="'.$id.'"'), 'removed from device list');
+check($row($two) && $otherBefore > 0 && DB::table('sfs_logs')->where('device_id',$two->id)->count()===$otherBefore, 'other device logs unchanged');
 $replacement = $bind(10);
 check($replacement->id!==$id && $row($replacement)->approval==='pending', 'new registration requires approval');
 

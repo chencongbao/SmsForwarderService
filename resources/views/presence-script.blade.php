@@ -11,7 +11,7 @@
         const form = button.form;
         const action = button.value;
         const hint = {
-            delete_device:'将立即断开设备，清除设备配置、SIM 信息和应用列表。历史日志保留，重新连接需再次审批。',
+            delete_device:'将立即断开并永久删除设备、配置、SIM 信息、应用列表、短信和应用转发记录，以及全部诊断、运行和操作日志。删除后无法恢复，重新连接需再次审批。',
             authorize:'将启用转发，允许该设备获取全局通道凭据。',
             disable:'将停止该设备的配置同步和消息上报。'
         }[action];

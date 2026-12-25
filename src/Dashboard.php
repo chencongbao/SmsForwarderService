@@ -171,18 +171,30 @@ class Dashboard
     {
         DB::transaction(function () use ($page, $a, $actor) {
             $q = DB::table('sfs_devices')->where('id', $a['id'] ?? '');
+            if ($page === 'devices' && ($a['action'] ?? '') === 'delete_device') {
+                // Lock in the same order as device registration.
+                $fp = (clone $q)->value('fingerprint');
+                if ($fp !== null) {
+                    DB::table('sfs_installations')->where('fingerprint', $fp)->lockForUpdate()->first();
+                }
+            }
             $d = (clone $q)->lockForUpdate()->first();
             abort_unless($d && $d->status !== 'deleted' && ($d->status !== 'revoked' || ($a['action'] ?? '') === 'delete_device'), 404);
             $action = $a['action'] ?? '';
             if ($page === 'devices' && $action === 'delete_device') {
                 abort_unless((string)$d->revision === (string)($a['stamp'] ?? ''), 409);
-                $q->update(['status'=>'deleted', 'approval'=>'disabled', 'secret'=>null,
-                    'enabled'=>false, 'online'=>false, 'accepted'=>0, 'revision'=>$d->revision+1,
-                    'installation_hash'=>null, 'fingerprint'=>null, 'device_profile'=>null,
-                    'sims'=>null, 'runtime_status'=>null, 'runtime_at'=>null, 'updated_at'=>now()]);
-                foreach (['sfs_rules','sms_device_policies','sfs_device_apps'] as $table) {
-                    DB::table($table)->where('device_id',$d->id)->delete();
+                foreach (['sfs_rules', 'sms_device_policies', 'sfs_device_apps', 'sfs_nonces',
+                    'sfs_messages', 'sfs_diagnostics', 'sfs_run_logs', 'sfs_logs'] as $table) {
+                    DB::table($table)->where('device_id', $d->id)->delete();
                 }
+                $q->delete();
+                if ($d->fingerprint !== null) {
+                    $installation = DB::table('sfs_installations')->where('fingerprint', $d->fingerprint);
+                    if (!DB::table('sfs_devices')->where('fingerprint', $d->fingerprint)->lockForUpdate()->first()) {
+                        $installation->delete();
+                    }
+                }
+                return; // Skip the common audit write after deleting the device.
             } elseif ($page === 'devices' && in_array($action, ['authorize','disable'], true)) {
                 abort_unless($d->status === 'active' && (string)$d->revision === (string)($a['stamp'] ?? ''), 409);
                 $q->update(['enabled'=>$action === 'authorize', 'approval'=>$action === 'authorize' ? 'approved' : 'disabled',
