@@ -26,8 +26,8 @@ final class BusinessWebhookTest extends TestCase
         DB::table('sms_forwarding_config')->update(['settings'=>json_encode(['general'=>['sms'=>true,'notification'=>true,
             'sms_sources'=>['00123'],'notification_sources'=>['test.wallet']]])]);
         $this->bind('shop');
-        $this->data=['type'=>'sms','source'=>'00123','slot'=>1,'message_id'=>(string) Str::uuid(),'revision'=>2,
-            'received_at'=>time(),'business'=>'fonebiz','fields'=>['event'=>'transaction_success','amount'=>'100.12',
+        $this->data=['type'=>'sms','message_id'=>(string) Str::uuid(),'revision'=>2,
+            'received_at'=>time(),'content'=>['source'=>'00123','slot'=>1,'business'=>'fonebiz','event'=>'transaction_success','amount'=>'100.12',
             'currency'=>'NPR','time'=>'2026-12-25 12:30:59','rrn'=>'abc123456']];
     }
 
@@ -42,6 +42,16 @@ final class BusinessWebhookTest extends TestCase
     private function post(string $op,array $data,?string $nonce=null,bool $bad=false)
     {
         return \secureTestRequest($this->id,$this->key,'https://fixture.invalid',$op,$data,$nonce,$bad);
+    }
+
+    private function notification(): array
+    {
+        $message = $this->data;
+        $message['type'] = 'notification';
+        $message['message_id'] = (string) Str::uuid();
+        $message['content']['source'] = 'test.wallet';
+        unset($message['content']['slot']);
+        return $message;
     }
 
     private function sync(): array
@@ -61,9 +71,9 @@ final class BusinessWebhookTest extends TestCase
         $events=[];
         app('events')->listen(FoneBizReceiptReceived::class,function($event)use(&$events){$events[]=$event;});
         $this->assertSame('received',$this->post('webhook',$this->data)->getData(true)['delivery']);
-        $notification=['type'=>'notification','source'=>'test.wallet','slot'=>-1,'message_id'=>(string)Str::uuid()]+$this->data;
+        $notification=$this->notification();
         $this->assertSame('duplicate',$this->post('webhook',$notification)->getData(true)['delivery']);
-        $notification['fields']['amount']='5.00';
+        $notification['content']['amount']='5.00';
         $this->assertSame(409,$this->post('webhook',$notification)->status());
         $this->assertCount(1,$events);
         $this->assertSame('shop',$events[0]->receipt['payee']);
@@ -81,11 +91,15 @@ final class BusinessWebhookTest extends TestCase
         $nonce=(string)Str::uuid();
         $this->assertSame(200,$this->post('pulse',[],$nonce)->status());
         $this->assertSame(409,$this->post('webhook',$this->data,$nonce)->status());
-        foreach ([['slot'=>0],['source'=>'other'],['revision'=>1]] as $bad)
-            $this->assertSame(403,$this->post('webhook',$bad+$this->data)->status());
-        foreach ([['content'=>'private'],['business'=>'other'],['fields'=>['raw'=>'private']+$this->data['fields']],
-            ['fields'=>['amount'=>'0.00']+$this->data['fields']]] as $bad)
-            $this->assertSame(422,$this->post('webhook',$bad+$this->data)->status());
+        foreach ([['content'=>['slot'=>0]],['content'=>['source'=>'other']],['revision'=>1]] as $bad)
+            $this->assertSame(403,$this->post('webhook',array_replace_recursive($this->data,$bad))->status());
+        foreach ([['content'=>'private'],['business'=>'other'],['content'=>['raw'=>'private']],
+            ['content'=>['amount'=>'0.00']],['content'=>['slot'=>'1']],['type'=>'notification'],
+            ['content'=>['business'=>'unknown']],['source'=>'00123'],['type'=>'other']] as $bad)
+            $this->assertSame(422,$this->post('webhook',array_replace_recursive($this->data,$bad))->status());
+        $noSlot=$this->data;
+        unset($noSlot['content']['slot']);
+        $this->assertSame(422,$this->post('webhook',$noSlot)->status());
         $this->bind('shop2');
         $this->assertSame(403,$this->post('webhook',$this->data)->status());
         DB::table('sfs_devices')->update(['approval'=>'disabled']);
@@ -103,7 +117,7 @@ final class BusinessWebhookTest extends TestCase
             $this->assertSame($types,array_column($this->sync()['rules'],'type'));
             if (!in_array('sms',$types,true)) $this->assertSame(403,$this->post('webhook',$this->data)->status());
             if (!in_array('notification',$types,true)) $this->assertSame(403,$this->post('webhook',
-                ['type'=>'notification','source'=>'test.wallet','slot'=>-1]+$this->data)->status());
+                $this->notification())->status());
         }
     }
 

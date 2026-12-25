@@ -4,8 +4,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 (function () use ($app) {
+    foreach (['register','heartbeat','pulse','webhook','apps','runtime','runlog','diagnostics','update','logout'] as $op) {
+        $path = 'api/forwarder/'.$op;
+        $route = $app['router']->getRoutes()->match(Request::create('https://sms.test/'.$path,'POST'));
+        check($route->uri() === $path && ($op === 'register' || $route->parameter('operation') === $op), 'POST '.$path);
+    }
     $post = function ($op,$body,$headers=[]) use ($app) {
-        $req=Request::create('https://sms.test/api/sms-forwarder/v1/'.$op,'POST',[],[],[],
+        $req=Request::create('https://sms.test/api/forwarder/'.$op,'POST',[],[],[],
             $headers+['CONTENT_TYPE'=>'application/json','HTTP_X_PROTOCOL'=>'2'],json_encode($body));
         $app->instance('request',$req);
         return $app['router']->getRoutes()->match($req)->run();
@@ -37,15 +42,16 @@ use Illuminate\Support\Str;
     $row=DB::table('sfs_devices')->where('id',$device)->first();
     check(!$row->owner_id && !$row->enabled && $row->approval==='pending' && !isset($registration['secret']),'independent unapproved registration');
     check($post('register',$body)->status()===409,'one-use ticket');
-    $send=function($op,$nonce,$protocol='2')use($device,$root,$seal,$post,$open){
+    $send=function($op,$nonce,$protocol='2',$prefix='/api/forwarder/')use($device,$root,$seal,$post,$open){
         $time=(string)time();
-        $aad=implode("\n",['POST','/api/sms-forwarder/v1/'.$op,$device,$time,$nonce]);
+        $aad=implode("\n",['POST',$prefix.$op,$device,$time,$nonce]);
         $body=$seal(['accepted'=>0],$aad);
         $signature=hash_hmac('sha256',$aad."\n".hash('sha256',json_encode($body)),hash_hkdf('sha256',$root,32,'sfs2/signature'));
         $reply=$post($op,$body,['HTTP_X_PROTOCOL'=>$protocol,'HTTP_X_DEVICE'=>$device,'HTTP_X_TIME'=>$time,'HTTP_X_NONCE'=>$nonce,'HTTP_X_SIGNATURE'=>$signature]);
         return $reply->status()===200 ? $open($reply,$aad) : $reply->status();
     };
     $nonce=(string)Str::uuid();
+    check($send('heartbeat',(string)Str::uuid(),'2','/api/sms-forwarder/v1/')===401,'reject signature for obsolete path');
     check($send('heartbeat',$nonce)['approval']==='pending','encrypted heartbeat and reply');
     check($send('heartbeat',$nonce)===409,'duplicate request rejected');
     check($send('heartbeat',(string)Str::uuid(),'1')===426,'no protocol downgrade');

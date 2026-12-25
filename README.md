@@ -4,7 +4,7 @@ Laravel 9 / PHP 8.1+ / Dcat Admin 2。独立 Composer 包，不依赖支付模�
 
 ## 本地安装与升级
 
-当前业务协议要求 Android managed_version ≥ 7。旧端保留登录、心跳及更新能力，但停止上报。旧通道、密钥和规则不会下发，不自动转换为新授权。
+当前业务协议要求 Android managed_version ≥ 7。须使用支持 /api/forwarder/ 的配套版本。旧通道、密钥和规则不会下发，不自动转换为新授权。
 
 本地开发时在宿主 Composer 中注册本包的 path 仓库并启用 symlink。此路径应指向包含本文件的独立仓库。发布正式标签后再用可访问的 VCS 仓库和正式版本更新宿主锁文件。不要将本地 path 锁文件单独部署到服务器。
 
@@ -28,7 +28,7 @@ Laravel 9 / PHP 8.1+ / Dcat Admin 2。独立 Composer 包，不依赖支付模�
 
 ## 统一业务 Webhook
 
-业务事件只 POST 到安装时绑定的 HTTPS 域名下的 /api/sms-forwarder/v1/webhook。旧 message 和 webhook-key 接口已下线。注册、心跳、应用清单、运行日志、诊断、更新及退出使用原管理接口。
+业务事件只 POST 到安装时绑定的 HTTPS 域名下的 /api/forwarder/webhook。旧 message 和 webhook-key 接口已下线。所有设备 API 统一使用 /api/forwarder/ 前缀，包含 register、heartbeat、pulse、webhook、apps、runtime、runlog、diagnostics、update、logout。请求签名和加密附加数据使用含前导斜杠的新路径。未保留旧路由，旧客户端无法通过新接口检查更新，切换前需先分发配套 APK。
 
 沿用 X-Protocol 2。每次请求使用新 UUID 作为 X-Nonce，X-Time 容差 300 秒。按路径、设备、时间和 nonce 绑定附加认证数据，使用分离的请求和响应密钥进行 AES-256-GCM 加密，使用 HMAC-SHA256 验证请求签名。设备撤销、版本不符或未授权时拒收。服务器用 Laravel Crypt 加密保存回执，日志查询只允许管理员访问。
 
@@ -59,6 +59,6 @@ Laravel 调度器每五分钟运行一次 `php artisan sms-forwarder:versions`�
 
 ### FoneBiz 收款回传
 
-目前短信与通知都只解析已验证的 KBL 成功文本格式。业务信封含 business、message_id、revision、type、source、slot、received_at 和 fields。fields 只允许 event、amount、currency、time、rrn。收款人编号以服务端绑定为准，正文、标题、付款号码和备注不进入请求。
+目前短信与通知都只解析已验证的 KBL 成功文本格式。解密后外层为 type、message_id、revision、received_at 和 content。content 包含 business、source、event、amount、currency、time、rrn。短信 type=sms 还需提供 content.slot（0 或 1），通知 type=notification 使用包名作为 source，禁止携带 slot。收款人编号以服务端绑定为准，正文、标题、付款号码和备注不进入请求。
 
 同设备同收款人同 RRN 在记录保留期内只归档一次，金额或时间冲突返回 409。首次接收发布 Events/FoneBizReceiptReceived，不触发旧 SmsReceived 监听器，不自动入账。发布时更新包和路由缓存，升级客户端后重新授权。回滚先暂停上报，再成对恢复服务包和客户端，核对旧通道后再启用，无需回退数据表。

@@ -56,7 +56,7 @@ function callApi($op, $data, $nonce = null, $bad = false, $time = null, $origin 
     global $app,$id,$key;
     return secureTestRequest($id,$key,$origin,$op,$data,$nonce,$bad,$time);
 }
-$legacy = Request::create('https://sms.test/api/sms-forwarder/v1/register','POST',[],[],[],['CONTENT_TYPE'=>'application/json'],'{}');
+$legacy = Request::create('https://sms.test/api/forwarder/register','POST',[],[],[],['CONTENT_TYPE'=>'application/json'],'{}');
 check((new \Chencongbao\SmsForwarderService\Api)->register($legacy)->status()===426,'legacy registration refused');
 $device=connectTestDevice(bin2hex(random_bytes(32)));
 $id=$device->id;
@@ -170,7 +170,7 @@ try {
 } catch (HttpExceptionInterface $e) {
     check($e->getStatusCode() === 409, 'reject stale edit');
 }
-$msg = ['message_id' => (string) Str::uuid(), 'source' => '10001', 'business'=>'fonebiz','slot'=>0,'fields'=>['amount'=>'42.00','rrn'=>'sampleRRN','time'=>'2026-12-25 12:31:00','event'=>'transaction_success','currency'=>'NPR'], 'type' => 'sms', 'received_at' => time(), 'revision' => 3];
+$msg = ['message_id' => (string) Str::uuid(), 'content'=>['source' => '10001', 'business'=>'fonebiz','slot'=>0,'amount'=>'42.00','rrn'=>'sampleRRN','time'=>'2026-12-25 12:31:00','event'=>'transaction_success','currency'=>'NPR'], 'type' => 'sms', 'received_at' => time(), 'revision' => 3];
 check(callApi('webhook', $msg)->status() === 403, 'phone confirmation required');
 $beat['accepted'] = 3;
 callApi('heartbeat', $beat);
@@ -178,10 +178,13 @@ require __DIR__.'/diagnostics.php';
 require __DIR__.'/runtime.php';
 require __DIR__.'/versions.php';
 require __DIR__.'/runlog.php';
-check(callApi('webhook', array_replace($msg, ['source' => '10002']))->status() === 403, 'reject unlisted source');
+check(callApi('webhook', array_replace_recursive($msg, ['content'=>['source' => '10002']]))->status() === 403, 'reject unlisted source');
 check(callApi('webhook', $msg)->getData()->delivery === 'received' && callApi('webhook', $msg)->getData()->delivery === 'duplicate', 'message idempotency');
 check(! str_contains(DB::table('sfs_messages')->value('payload'), 'sampleRRN') && DB::table('sfs_devices')->value('secret') !== $key, 'encrypted storage');
-check(callApi('webhook', array_replace($msg, ['source' => 'com.demo', 'slot'=>-1, 'type' => 'notification', 'message_id' => (string) Str::uuid()]))->status() === 200, 'notification');
+$notification = array_replace($msg,['type'=>'notification','message_id'=>(string)Str::uuid()]);
+$notification['content']['source']='com.demo';
+unset($notification['content']['slot']);
+check(callApi('webhook', $notification)->getData()->delivery === 'duplicate', 'notification');
 $bind('');
 check(callApi('webhook', $msg)->status() === 403, 'changes invalidate old consent');
 check(callApi('diagnostics',$eventsBatch)->status() === 403, 'diagnostics require active consent');

@@ -11,8 +11,22 @@ final class MessageDispatcher
 
     public static function dispatch(object $device, array $policy, array $data): array
     {
-        $name = $data['business'] ?? null;
+        // Normalize the wire envelope once. Existing receipts and listeners keep their internal schema.
+        $keys = ['type','message_id','received_at','revision','content'];
+        abort_if(array_diff_key($data,array_flip($keys)) || !is_array($data['content'] ?? null),422);
+        $content = $data['content'];
+        unset($data['content']);
+        $slot = match ($data['type'] ?? null) {
+            'sms' => Handlers\SmsMessageHandler::slot($content),
+            'notification' => Handlers\NotificationMessageHandler::slot($content),
+            default => abort(422),
+        };
+        $name = $content['business'] ?? null;
         abort_unless(is_string($name) && isset(self::HANDLERS[$name]), 422);
+        $data['business'] = $name;
+        $data['source'] = $content['source'] ?? null;
+        $data['slot'] = $slot;
+        $data['fields'] = array_diff_key($content, array_flip(['business','source','slot']));
         return app(self::HANDLERS[$name])->handle($device, $policy, $data);
     }
 

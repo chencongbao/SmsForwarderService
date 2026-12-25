@@ -9,6 +9,8 @@ use Illuminate\Support\Str;
 
 class Hub
 {
+    public const API_PREFIX = 'api/forwarder';
+
     public static function systemName(): string
     {
         $name = strip_tags((string) config('admin-base.brand_logo'));
@@ -62,7 +64,7 @@ class Hub
     {
         abort_unless(in_array($op, ['heartbeat', 'webhook', 'pulse', 'logout', 'apps', 'diagnostics', 'runtime', 'runlog', 'update'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
         $root = null;
-        $aad = implode("\n", ['POST', '/api/sms-forwarder/v1/'.$op, $id, $timestamp, $nonce]);
+        $aad = implode("\n", ['POST', '/'.self::API_PREFIX.'/'.$op, $id, $timestamp, $nonce]);
         $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature, $aad, &$root) {
             $d = DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first();
             abort_if(!$d || $d->status === 'deleted', 410);

@@ -1,3 +1,5 @@
+> 历史文档。外部直发接口已停用，当前统一加密上报协议见 [README](../README.md)。
+
 # LUCKYPAY 手机直发 Webhook 验签规范 v1
 
 ## 接入顺序

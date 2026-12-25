@@ -5,7 +5,7 @@ use Chencongbao\SmsForwarderService\Api;
 
 function connectTestDevice($seed) {
     $post=function($op,$data){
-        return (new Api)->register(Request::create('https://sms.test/api/sms-forwarder/v1/register','POST',[],[],[],
+        return (new Api)->register(Request::create('https://sms.test/api/forwarder/register','POST',[],[],[],
           ['CONTENT_TYPE'=>'application/json','HTTP_X_PROTOCOL'=>'2'],json_encode($data)));
     };
     $client=openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_EC,'curve_name'=>'prime256v1']);
@@ -40,7 +40,7 @@ function secureTestRequest($id,$key,$origin,$op,$data,$nonce=null,$bad=false,$ti
         return json_decode(openssl_decrypt(substr($data,12,-16),'aes-256-gcm',hash_hkdf('sha256',$root,32,'sfs2/response'),
             OPENSSL_RAW_DATA,substr($data,0,12),substr($data,-16),$aad),true);
     };
-    $path='/api/sms-forwarder/v1/'.$op;
+    $path='/api/forwarder/'.$op;
     $n=$nonce ?? (string)Str::uuid();
     $t=(string)($time ?? time());
     $aad=implode("\n",['POST',$path,$id,$t,$n]);
