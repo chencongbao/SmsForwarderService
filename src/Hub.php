@@ -9,10 +9,16 @@ use Illuminate\Support\Str;
 
 class Hub
 {
+    public static function systemName(): string
+    {
+        $name = strip_tags((string) config('admin-base.brand_logo'));
+        return mb_substr(trim(preg_replace('/\s+/u', ' ', $name) ?? ''), 0, 128);
+    }
+
     private static function configStamp(object $device, array $policy, array $enhanced): string
     {
         return hash('sha256', json_encode([
-            'versions-v1', $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
+            'versions-v1', self::systemName(), $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -87,7 +93,7 @@ class Hub
             }
             $approval = $d->approval ?? 'pending';
             if ($op === 'update') {
-                return [Versions::check($id,$data), null];
+                return [$data, null];
             }
             if ($op === 'runlog') {
                 return [RunLog::receive($id,$data), null];
@@ -111,7 +117,7 @@ class Hub
                 return [['status'=>'active', 'approval'=>$approval, 'enabled'=>false, 'revision'=>(int)$d->revision,
                     'heartbeat_seconds'=>60, 'updates'=>true, 'runtime_status'=>true, 'run_log'=>true,
                     'device_profile'=>true, 'app_inventory'=>DeviceApps::scope($id,$scope),
-                    'config_stamp'=>'blocked-'.$approval], $online ? new Events\DeviceOnline($id) : null];
+                    'config_stamp'=>'blocked-'.$approval.'-'.hash('sha256',self::systemName())], $online ? new Events\DeviceOnline($id) : null];
             }
             if ($op === 'diagnostics') {
                 return [ForwardDiagnostics::receive($d, $data), null];
@@ -160,6 +166,10 @@ class Hub
             return [['duplicate' => false], new $class($id, $mid, $a), isset($matched['id']) ? [$policy, $matched, $data] : null, $a];
         }, 3);
         [$result,$event] = $outcome;
+        // Only contact the distribution service after authentication and commit.
+        if ($op === 'update') {
+            $result = Versions::check($id, $result);
+        }
         if ($event) {
             self::notify($event);
         }
@@ -185,6 +195,9 @@ class Hub
             }
         }
 
+        if ($op === 'heartbeat') {
+            $result['ADMIN_LOGO'] = self::systemName();
+        }
         return DeviceTransport::seal($root,$result,$aad);
     }
 }

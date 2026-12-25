@@ -62,7 +62,7 @@ final class DeviceTransport
                     'fingerprint'=>$fp,'installation_hash'=>$key,'created_at'=>now()]);
             }
             Hub::audit('device.connect',$id);
-            return self::seal($root,['id'=>$id,'name'=>$name,'device_code'=>strtoupper(substr($fp,0,16))],$aad);
+            return self::seal($root,['id'=>$id,'name'=>$name,'ADMIN_LOGO'=>Hub::systemName(),'device_code'=>strtoupper(substr($fp,0,16))],$aad);
         },3);
     }
 

@@ -86,7 +86,7 @@ final class Versions
     private static function fetch(string $key, string $origin): array
     {
         try {
-            $result = Http::acceptJson()->withoutRedirecting()->connectTimeout(3)->timeout(8)
+            $result = Http::acceptJson()->withHeaders(['Cache-Control'=>'no-cache'])->withoutRedirecting()->connectTimeout(3)->timeout(8)
                 ->get($origin.'/api/products/'.$key);
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             self::fail('分发平台连接失败，请稍后重试。');
@@ -170,8 +170,25 @@ final class Versions
 
     public static function check(string $device, array $input): array
     {
-        $a = Hub::validate($input,['build'=>'required|integer|min:1','package'=>'required|in:'.self::PACKAGE]);
-        $catalog = self::settings(DB::table('sfs_settings')->where('id',1)->first());
+        $a = Hub::validate($input,['build'=>'required|integer|min:1','package'=>'required|in:'.self::PACKAGE,
+            'manual'=>'sometimes|boolean']);
+        $row = DB::table('sfs_settings')->where('id',1)->first();
+        $catalog = self::settings($row);
+        if (!empty($a['manual']) && !$catalog['paused']) {
+            $origin = $catalog['origin'];
+            try {
+                $fresh = self::fetch(self::productKey(self::PRODUCT, $origin), $origin);
+            } catch (ValidationException $e) {
+                // A failed live check must not look like "already up to date".
+                abort(503);
+            }
+            $fresh['attempt'] = now()->toDateTimeString();
+            $fresh['paused'] = false;
+            self::store($row, $fresh, 'sync', null);
+            // Respect a concurrent admin pause or distribution host change.
+            $catalog = self::settings(DB::table('sfs_settings')->where('id',1)->first());
+            abort_if($catalog['origin'] !== $origin, 503);
+        }
         $build = (int)$a['build'];
         $abi = self::ABI[intdiv($build,100000)] ?? '';
         $release = $catalog['latest'][$abi] ?? null;

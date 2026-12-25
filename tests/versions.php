@@ -36,10 +36,13 @@ foreach ([['internal',300099],['release',300052],['beta',300090]] as [$channel,$
 }
 $empty=$response;
 $empty['data']['variants'][2]['releases']=[];
+$newRelease=$response;
+$newRelease['data']['variants'][2]['releases'][0]['build']=300070;
 Http::fake([
     $other.'/api/products/'.Versions::PRODUCT=>Http::response($alternate),
     Versions::DOMAIN.'/api/products/'.Versions::PRODUCT=>Http::sequence()
-        ->push($response)->push($response)->push('Forbidden',403)->push($empty)->push($response)->push($response),
+        ->push($response)->push($response)->push('Forbidden',403)->push($empty)->push($response)->push($response)
+        ->push($newRelease)->push("Unavailable",503)->push($empty),
 ]);
 $checkUpdate = ['package'=>Versions::PACKAGE,'build'=>300056];
 $offer = fn()=>Versions::check($id,$checkUpdate)['update'];
@@ -92,3 +95,15 @@ try {
 } catch (ValidationException $e) { check($offer()===null,'stale resume rejected'); }
 Versions::save(['action'=>'resume','revision'=>4],1);
 check($offer()['build']===300057,'resume after migration');
+
+$manual = ['manual'=>true]+$checkUpdate;
+$count = count(Http::recorded());
+check(callApi('update',['manual'=>false]+$checkUpdate)->getData()->update->build===300057 && count(Http::recorded())===$count,'startup reads cached release');
+check(callApi('update',$manual,bad:true)->status()===401 && count(Http::recorded())===$count,'unauthenticated request never refreshes');
+check(callApi('update',$manual)->getData()->update->build===300070 && count(Http::recorded())===$count+1,'manual check immediately sees new distribution build');
+check($offer()['build']===300070 && count(Http::recorded())===$count+1,'startup uses manually refreshed catalog');
+check(callApi('update',$manual)->status()===503 && $offer()['build']===300070,'live error is distinct from no update and retains cache');
+Versions::save(['action'=>'pause','revision'=>5],1);
+check(callApi('update',$manual)->getData()->update===null && count(Http::recorded())===$count+2,'pause blocks live checks');
+Versions::save(['action'=>'resume','revision'=>6],1);
+check(callApi('update',$manual)->getData()->update===null && $offer()===null,'manual check respects withdrawal');
