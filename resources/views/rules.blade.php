@@ -238,8 +238,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @endif
 @if($type==='sms')
 <label class="sf-inline">短信解析规则
-<select class="form-control" name="preset" required>
-<option value="" disabled selected>请选择匹配规则</option>
+<select class="form-control" name="preset">
 @foreach($schema::SMS_PRESETS as $code=>$label)
 <option value="{{ $code }}">{{ $label }}</option>
 @endforeach
@@ -377,7 +376,7 @@ function setDestination(channels){
 }
 function refresh(){
  if(base.type==='sms'){
-  find('#sf-preset-note').hidden=!field('preset').value;
+  find('#sf-preset-note').hidden=field('preset').value!=='kbl_success';
   return;
  }
  const key=field('match_field').value,multi=key==='multi',lines=find('#sf-lines');
@@ -409,7 +408,7 @@ function edit(row={}){
  for(const k of ['name','provider','target','agent','slot','mode'])if(field(k)&&row[k]!=null)field(k).value=row[k];
  field('enabled').checked=row.enabled!==false;
  if(!isChannel){
-  if(field('preset'))field('preset').value=row.preset||'';
+  if(field('preset'))field('preset').value=row.preset||'none';
   find('#sf-result').textContent='';
   if(base.type!=='sms'){
    const conditions=row.conditions||[];
@@ -423,10 +422,6 @@ function edit(row={}){
  refresh();dialog.showModal();find('.sf-body').scrollTop=0;field('name').focus()
 }
 function save(test){
- if(base.type==='sms'&&!field('preset').value){
-  field('preset').focus();
-  return error('请选择匹配规则');
- }
  const d=Object.fromEntries(new FormData(form));d.id=editId;d.enabled=field('enabled').checked;
  if(base.type==='notification')d.sources=selectedPackages().join('\n');
  const channel=base.type==='call'?'local':find('#sf-dest').value;

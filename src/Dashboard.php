@@ -127,8 +127,9 @@ class Dashboard
                     return response()->json(['checked' => true]);
                 }
                 if ($r->input('type') === 'sms' && in_array($r->input('action'), ['save','test'], true)) {
-                    $r->validate(['preset'=>['required','string',\Illuminate\Validation\Rule::in(array_keys(ForwardRule::SMS_PRESETS))]],
-                        ['preset.required'=>'请选择匹配规则','preset.in'=>'请选择有效的匹配规则']);
+                    if ($r->input('preset') === null || $r->input('preset') === '') {
+                        $r->merge(['preset'=>'none']);
+                    }
                 }
                 if ($r->input('action') === 'test') {
                     $rule = ForwardRule::parse($r->all());

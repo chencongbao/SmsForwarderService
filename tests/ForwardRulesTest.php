@@ -500,6 +500,21 @@ class ForwardRulesTest extends TestCase
         RuleManager::save($sample, 1);
     }
 
+    public function test_optional_sms_preset_never_matches_until_selected(): void
+    {
+        foreach ([null, '', 'none'] as $preset) {
+            $rule=ForwardRule::parse(['preset'=>$preset,'mode'=>'all','slot'=>-1]+$this->sample());
+            $this->assertSame('none',$rule['preset']);
+            $this->assertSame('', $rule['pattern']);
+            foreach (['', 'ready 123', "备注\n123"] as $content) {
+                $this->assertFalse(ForwardRule::matches($rule,compact('content')+['type'=>'sms','source'=>'SHOP'],'UTC'));
+            }
+        }
+        RuleManager::save(['preset'=>'none','sources'=>'SHOP']+$this->sample(),1);
+        $sync=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
+        $this->assertSame($rule['conditions'],$sync['policy']['forward']['sms'][0]['conditions']);
+    }
+
     public function test_kbl_sms_preset_matches_and_renders_only_transaction_fields(): void
     {
         $input=['preset'=>'kbl_success','slot'=>-1,'sources'=>'KBL']+$this->sample();
@@ -535,8 +550,8 @@ class ForwardRulesTest extends TestCase
                     $this->assertStringContainsString('type=sms', $html);
                     $this->assertStringContainsString('type=notification', $html);
                 }
-                $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'name="preset" required'));
-                $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'disabled selected>请选择匹配规则</option>'));
+                $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'name="preset"'));
+                $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'value="none">默认不匹配</option>'));
                 $this->assertStringNotContainsString('自定义匹配', $html);
                 $this->assertSame($page === 'rules' && $type !== 'call', str_contains($html, 'id="sf-rule-sources"'));
                 $this->assertSame($page === 'channels', str_contains($html, 'id="sf-picker"'));

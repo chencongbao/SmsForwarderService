@@ -25,13 +25,20 @@ final class ForwardRule
 
     public const TAGS = ['{source}', '{title}', '{content}', '{time}', '{slot}', '{call_type}', '{name}'];
 
-    public const SMS_PRESETS = ['kbl_success'=>'FoneBiz短信规则'];
+    public const SMS_PRESETS = ['none'=>'默认不匹配', 'kbl_success'=>'FoneBiz短信规则'];
     private const KBL_PATTERN = '\ATransaction success for Rs ([0-9]{1,12}\.[0-9]{2}) from [0-9*]{7,15} on ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) Remark: ([0-9]{1,20}), RRN ([a-z0-9]{6,30}) Customer Care:[0-9-]{6,18} KBL\z';
 
     public static function parse(array $input): array
     {
         $preset = $input['preset'] ?? '';
-        if ($preset !== '') {
+        if (($input['type'] ?? '') === 'sms' && ($preset === 'none' || ($preset === '' && array_key_exists('preset', $input)))) {
+            $preset = 'none';
+            // Empty character class on both PCRE and Android. A later rule can still match.
+            $input = [
+                'mode'=>'and', 'conditions'=>[['field'=>'content','op'=>'regex','value'=>'[^\s\S]']],
+                'use_template'=>false,'use_replace'=>false,'template'=>'','pattern'=>'','replacement'=>'',
+            ] + $input;
+        } elseif ($preset !== '') {
             if (($input['type'] ?? '') !== 'sms' || $preset !== 'kbl_success') {
                 throw ValidationException::withMessages(['preset'=>'请选择有效的短信解析规则']);
             }
