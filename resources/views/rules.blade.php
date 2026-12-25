@@ -142,6 +142,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <div class="sf-note">{{ $row['label'] }} · {{ $row['target'] }}</div>
 @else
 <div class="sf-note">@if($type!=='notification'){{ $row['slot']===-1?'不限卡槽':'SIM-'.($row['slot']+1) }} · @endif{{ ['all'=>'全部','and'=>'全部条件','or'=>'任一条件'][$row['mode']] }} → {{ implode(' → ',array_map(fn($id)=>$ruleLabels[$id]??'不可用',$row['channels'])) }}</div>
+@if(isset($row['payee']))<div>收款人 {{ $row['payee'] }} · {{ $row['receipt_source'] }} · {{ $row['receipt_device'] }}</div>@endif
 @if(isset($row['preset']))
 <span class="badge badge-light">{{ $schema::SMS_PRESETS[$row['preset']] ?? '未知解析规则' }}</span>
 @else
@@ -243,6 +244,17 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <option value="{{ $code }}">{{ $label }}</option>
 @endforeach
 </select></label>
+<div id="sf-receipt" hidden>
+<label>收款人编号 <input name="payee" maxlength="48" placeholder="英文、数字、下划线或短横线"></label>
+<label>收款设备 <input list="sf-devices" name="receipt_device" maxlength="36" placeholder="选择设备或输入 UUID"></label>
+<datalist id="sf-devices">
+@foreach(($receiptDevices ?? []) as $device)
+<option value="{{ $device->id }}">{{ $device->name }}</option>
+@endforeach
+</datalist>
+<label>精确短信来源 <input name="receipt_source" maxlength="160" placeholder="须在上方来源列表中"></label>
+<p>指定 SIM 卡槽及手机 Telegram 或签名 Webhook。收款人按设备和卡槽绑定，短信不含收款账号。手机授权一次后自动发送成功状态、收款人编号、金额、时间和 RRN。仅作提醒，入账需另行核实。</p>
+</div>
 <div id="sf-preset-note" hidden class="sf-note">只匹配 KBL 交易成功短信。输出银行、状态、金额、时间、数字备注和 RRN，不含手机号和客服电话。</div>
 @endif
 @if($type!=='sms')
@@ -376,6 +388,7 @@ function setDestination(channels){
 }
 function refresh(){
  if(base.type==='sms'){
+  find('#sf-receipt').hidden=field('preset').value!=='kbl_receipt';
   find('#sf-preset-note').hidden=field('preset').value!=='kbl_success';
   return;
  }
@@ -405,7 +418,7 @@ function edit(row={}){
  error('');find('.sf-form-error').hidden=true;form.reset();editId=row.id||null;form.querySelectorAll('details').forEach(d=>d.open=false);
  find('#sf-subtitle').textContent=editId?'编辑转发规则':'添加转发规则';
  find('#sf-sample').hidden=true;
- for(const k of ['name','provider','target','agent','slot','mode'])if(field(k)&&row[k]!=null)field(k).value=row[k];
+ for(const k of ['name','provider','target','agent','slot','mode','payee','receipt_device','receipt_source'])if(field(k)&&row[k]!=null)field(k).value=row[k];
  field('enabled').checked=row.enabled!==false;
  if(!isChannel){
   if(field('preset'))field('preset').value=row.preset||'none';

@@ -56,3 +56,9 @@ POST /api/sms-forwarder/v1/{register,heartbeat,pulse,logout,message,apps,diagnos
 分发平台公开产品 luckypay-forwarder 后，后台按包名、架构和构建号选择各架构最新的 release 包。后台只提供可选更新，用户自行下载并确认安装。设备覆盖率按已登录设备最近上报的版本号和构建号统计，未上报构建号的设备单独列出，不计入分母。
 
 Laravel 调度器每五分钟运行一次 `php artisan sms-forwarder:versions`。未启用 Laravel 调度器的站点可单独定时执行这条命令，启用全站调度后应移除单独任务。首次部署可手动执行一次或在后台刷新版本。旧配置已暂停时先检查监控页，再按需恢复。暂停不影响同步，接口异常时暂不提供更新，成功后自动恢复到原有开关状态。
+
+### FoneBiz 收款回传
+
+先升级 Android 至支持 managed_version 6 的版本，再在「转发规则 → 短信」选择「FoneBiz 收款回传」。在来源清单加入精确发件人，指定同一来源、已授权设备、SIM 卡槽、收款人编号和单个手机签名 Webhook 或 Telegram。每台设备可启用一条，优先匹配并替代该设备的旧 KBL 状态规则。旧客户端遇到本机收款回传配置会暂停转发并要求升级。手机在设置中核对并授权，之后无需逐条确认。变更绑定或接收目标后重新授权。撤销时关闭本机转发或停用此规则并同步，回退版本前先停用新规则。
+
+仅支持 KBL 成功短信格式。回传 JSON 包含 event（transaction_success）、payee（后台绑定编号）、amount（两位小数字符串）、currency（NPR）、time（短信所示当地时间）和 rrn。手机号、备注和原文不进入该回传。Webhooks 应核验设备签名，按 X-LP-Message 去重并核对 RRN。短信无法证明实际收款人或到账结果，换卡需重新核对绑定，记账前应独立核对银行流水。

@@ -62,7 +62,9 @@ class Dashboard
             $sources = $policy['sources'][$type] ?? [];
             $appOptions = $page === 'rules' && $type === 'notification'
                 ? DeviceApps::notificationOptions($policy['enhanced'] ?? []) : [];
-            $html = view('sfs::rules', compact('policy', 'type', 'sources', 'page', 'appOptions'))->render();
+            $receiptDevices = $page === 'rules' && $type === 'sms'
+                ? DB::table('sfs_devices')->where('status','active')->where('approval','approved')->orderBy('name')->get(['id','name']) : [];
+            $html = view('sfs::rules', compact('receiptDevices', 'policy', 'type', 'sources', 'page', 'appOptions'))->render();
 
             return response($content->header($page === 'channels' ? '发送通道' : '转发规则')->body($html)->render())->header('Cache-Control', 'private, no-store');
         }

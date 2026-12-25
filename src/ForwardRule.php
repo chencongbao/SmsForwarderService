@@ -25,8 +25,8 @@ final class ForwardRule
 
     public const TAGS = ['{source}', '{title}', '{content}', '{time}', '{slot}', '{call_type}', '{name}'];
 
-    public const SMS_PRESETS = ['none'=>'默认不匹配', 'kbl_success'=>'FoneBiz短信规则'];
-    private const KBL_PATTERN = '\ATransaction success for Rs ([0-9]{1,12}\.[0-9]{2}) from [0-9*]{7,15} on ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) Remark: ([0-9]{1,20}), RRN ([a-z0-9]{6,30}) Customer Care:[0-9-]{6,18} KBL\z';
+    public const SMS_PRESETS = ['none'=>'默认不匹配', 'kbl_success'=>'FoneBiz（仅状态）', 'kbl_receipt'=>'FoneBiz 收款回传'];
+    private const KBL_PATTERN = '\ATransaction success for Rs ([0-9]{1,12}\.[0-9]{2}) from [0-9*]{7,15} on ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) Remark: ([0-9]{1,20}), RRN ([a-zA-Z0-9]{6,30}) Customer Care:[0-9-]{6,18} KBL\z';
 
     public static function parse(array $input): array
     {
@@ -39,7 +39,7 @@ final class ForwardRule
                 'use_template'=>false,'use_replace'=>false,'template'=>'','pattern'=>'','replacement'=>'',
             ] + $input;
         } elseif ($preset !== '') {
-            if (($input['type'] ?? '') !== 'sms' || $preset !== 'kbl_success') {
+            if (($input['type'] ?? '') !== 'sms' || ! in_array($preset, ['kbl_success','kbl_receipt'], true)) {
                 throw ValidationException::withMessages(['preset'=>'请选择有效的短信解析规则']);
             }
             // Use the same full-message expression for both matching and rendering on Android.
@@ -91,7 +91,19 @@ final class ForwardRule
             self::checkRegex($pattern);
         }
 
-        return ($preset === '' ? [] : ['preset'=>$preset]) + [
+        $binding = [];
+        if ($preset === 'kbl_receipt') {
+            $binding = Validator::make($input, [
+                'payee'=>['required','string','regex:/\A[A-Za-z0-9_-]{1,48}\z/'],
+                'receipt_device'=>'required|uuid',
+                'receipt_source'=>['required','string','max:160','not_regex:/[\x00-\x1f*]/'],
+            ])->validate();
+            if ((int)$a['slot'] < 0 || count($a['channels']) !== 1) $error('收款回传须指定卡槽和单个手机通道');
+            $binding['receipt_device'] = strtolower($binding['receipt_device']);
+            $conditions[] = ['field'=>'source','op'=>'eq','value'=>$binding['receipt_source']];
+        }
+
+        return $binding + ($preset === '' ? [] : ['preset'=>$preset]) + [
             'type' => $type, 'name' => trim($a['name'] ?? '') ?: self::TYPES[$type].'规则',
             'enabled' => (bool) $a['enabled'], 'channels' => array_values($a['channels']), 'logic' => $a['logic'],
             'slot' => $type === 'notification' ? -1 : (int) $a['slot'], 'mode' => $a['mode'],
@@ -114,12 +126,23 @@ final class ForwardRule
         }
     }
 
+    private static function receipt(array $r, string $content): ?array
+    {
+        if (!preg_match('~'.self::KBL_PATTERN.'~', $content, $parts)
+            || (float)$parts[1] <= 0) return null;
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $parts[2], new DateTimeZone('Asia/Kathmandu'));
+        if (!$date || $date->format('Y-m-d H:i:s') !== $parts[2]) return null;
+        return ['event'=>'transaction_success','payee'=>$r['payee'],'amount'=>$parts[1],
+            'currency'=>'NPR','time'=>$parts[2],'rrn'=>$parts[4]];
+    }
+
     public static function matches(array $r, array $m, string $zone): bool
     {
         if (! $r['enabled'] || $r['type'] !== ($m['type'] ?? null) ||
             ($r['slot'] >= 0 && $r['slot'] !== ($m['slot'] ?? -1))) {
             return false;
         }
+        if (($r['preset'] ?? '') === 'kbl_receipt' && self::receipt($r, $m['content'] ?? '') === null) return false;
         if ($r['mode'] === 'all') {
             return true;
         }
@@ -145,6 +168,9 @@ final class ForwardRule
     public static function render(array $r, array $m, string $zone): string
     {
         $content = (string) ($m['content'] ?? '');
+        if (($r['preset'] ?? '') === 'kbl_receipt') {
+            return json_encode(self::receipt($r, $content), JSON_THROW_ON_ERROR);
+        }
         if ($r['pattern'] !== '') {
             $content = preg_replace(self::regex($r['pattern']), $r['replacement'], $content, 100);
             if ($content === null) {

@@ -11,8 +11,22 @@ final class Forwarding
         return isset($policy['forward'][$type]) && ($type !== 'sms' || isset($policy['sources']['sms']));
     }
 
+    // Use the same first-match order on the device and when validating legacy uploads.
+    private static function forDevice(array $policy, string $device): array
+    {
+        $sms = $policy['forward']['sms'] ?? [];
+        if (!in_array('kbl_receipt', array_column($sms, 'preset'), true)) return $policy;
+        $receipts = array_filter($sms, static fn ($r) => ($r['preset'] ?? '') === 'kbl_receipt'
+            && $r['enabled'] && $r['receipt_device'] === $device);
+        $others = array_filter($sms, static fn ($r) => ($r['preset'] ?? '') !== 'kbl_receipt'
+            && (!$receipts || ($r['preset'] ?? '') !== 'kbl_success'));
+        $policy['forward']['sms'] = array_merge($receipts, $others);
+        return $policy;
+    }
+
     public static function matchMessage(object $device, array $policy, array $data): array
     {
+        $policy = self::forDevice($policy, $device->id);
         if (! is_array($data) || ! in_array($data['type'] ?? null, ['sms', 'notification'], true)
             || (isset($data['uid']) && ! is_int($data['uid'])) || ! is_string($data['source'] ?? null) || ! is_string($data['title'] ?? '') || ($data['revision'] ?? null) !== (int) $device->revision ||
             ! is_string($data['content'] ?? null) || mb_strlen($data['content']) > 8192 ||
@@ -28,6 +42,7 @@ final class Forwarding
 
     public static function heartbeat(object $device, array $client, array $policy, $rules): array
     {
+        $policy = self::forDevice($policy, $device->id);
         if (! empty($policy['sources'])) {
             RuleManager::projectSources($device->id, $policy['sources']);
             $rules = DB::table('sfs_rules')->where('device_id', $device->id)->get(['type', 'source']);
@@ -38,6 +53,11 @@ final class Forwarding
         $data['heartbeat_seconds'] = Presence::INTERVAL;
         $data['pulse'] = true;
         $data['policy'] = array_intersect_key($policy, array_flip(['slot', 'sms_contains', 'notification_contains', 'retries', 'channel', 'forward', 'zone', 'global_revision', 'general']));
+        if (($data['policy']['forward']['sms'][0]['preset'] ?? '') === 'kbl_receipt' && ($client['managed_version'] ?? 0) < 6) {
+            $data['enabled'] = false;
+            $data['rules'] = [];
+            $data['upgrade_required'] = true;
+        }
         $data['policy']['channels'] = ForwardChannel::summaries($policy);
 
         if (isset($policy['general'])) {

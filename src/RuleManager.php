@@ -190,6 +190,22 @@ final class RuleManager
                     $policy['zone'] ??= config('app.timezone', 'UTC');
                 }
             }
+            if (($item['preset'] ?? '') === 'kbl_receipt' && $item['enabled'] &&
+                !DB::table('sfs_devices')->where('id',$item['receipt_device'])->where('status','active')->where('approval','approved')->exists()) {
+                throw ValidationException::withMessages(['receipt_device'=>'请选择已授权的收款设备']);
+            }
+            $bound = [];
+            foreach ($policy['forward']['sms'] ?? [] as $r) {
+                if (!$r['enabled'] || ($r['preset'] ?? '') !== 'kbl_receipt') continue;
+                $channel = array_column($policy['channels'] ?? [], null, 'id')[$r['channels'][0]] ?? [];
+                if (($channel['execution'] ?? '') !== 'phone' || !in_array($channel['provider'], ['telegram','webhook'], true))
+                    throw ValidationException::withMessages(['channels'=>'收款回传仅支持手机 Telegram 或签名 Webhook']);
+                if (!in_array($r['receipt_source'], $policy['sources']['sms'] ?? [], true))
+                    throw ValidationException::withMessages(['sources'=>'请将收款来源加入短信来源列表，移除前先停用对应规则']);
+                if (isset($bound[$r['receipt_device']]))
+                    throw ValidationException::withMessages(['rules'=>'同一设备仅能启用一条收款回传规则']);
+                $bound[$r['receipt_device']] = true;
+            }
             $json = json_encode($policy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
             abort_if(strlen(json_encode($policy, JSON_THROW_ON_ERROR)) > 50000, 422, '配置过大，请精简后再保存');
             DB::table('sms_forwarding_config')->where('id', 1)->update(['settings' => $json, 'revision' => $revision, 'admin_id' => $actor, 'updated_at' => now()]);
