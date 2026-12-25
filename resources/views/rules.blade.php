@@ -237,15 +237,6 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @endforeach
 <strong>匹配的值</strong></div>
 <div id="sf-lines"></div><button type="button" class="btn btn-light btn-sm" data-act="addLine">＋ 添加匹配条件</button></div>
-<label class="sf-inline">启用自定义模版<input name="use_template" type="checkbox" role="switch"></label>
-<div hidden id="sf-template"><textarea name="template" rows="3" maxlength="1024" class="form-control" placeholder="{source} · {content}"></textarea>
-<div class="sf-note">点击插入变量</div>
-@foreach($schema::TAGS as $tag)
-<button class="btn btn-sm btn-light" type="button" data-tag="{{ $tag }}">{{ $tag }}</button>
-@endforeach
-</div>
-<label class="sf-inline">启用正则替换内容<input name="use_replace" type="checkbox" role="switch"></label>
-<div id="sf-replace" class="sf-grid" hidden><input name="pattern" class="form-control" placeholder="正则表达式，不带分隔符"><input name="replacement" class="form-control" placeholder="替换内容，留空删除，支持 $1"></div>
 </div>
 <label class="sf-inline">启用该条转发规则<input type="checkbox" role="switch" name="enabled" checked></label>
 <div id="sf-sample" hidden><strong>模拟测试 · 不保存、不发送</strong>
@@ -356,7 +347,6 @@ function refresh(){
   if(!multi&&i===0)field('single_op').value=op.value;
   input.placeholder=(multi?kind.value:key)==='call_type'?'来电、去电、未接、拒接、拦截':'请输入'+(fields[multi?kind.value:key]||'匹配内容');
  });
- find('#sf-template').hidden=!field('use_template').checked;find('#sf-replace').hidden=!field('use_replace').checked
 }
 function edit(row={}){
  if(isChannel){
@@ -368,7 +358,7 @@ function edit(row={}){
  error('');find('.sf-form-error').hidden=true;form.reset();editId=row.id||null;form.querySelectorAll('details').forEach(d=>d.open=false);
  find('#sf-subtitle').textContent=editId?'编辑转发规则':'添加转发规则';
  find('#sf-sample').hidden=true;
- for(const k of ['name','provider','target','agent','slot','mode','template','pattern','replacement'])if(field(k)&&row[k]!=null)field(k).value=row[k];
+ for(const k of ['name','provider','target','agent','slot','mode'])if(field(k)&&row[k]!=null)field(k).value=row[k];
  field('enabled').checked=row.enabled!==false;
  if(!isChannel){
   if(field('preset'))field('preset').value=row.preset||'';
@@ -377,8 +367,6 @@ function edit(row={}){
   field('mode').value=row.mode==='or'?'or':'and';
   find('#sf-result').textContent='';find('#sf-lines').replaceChildren();conditions.forEach(addLine);
   setDestination(row.channels||[]);
-  if(row.preset)for(const k of ['pattern','replacement','template'])field(k).value='';
-  field('use_template').checked=!row.preset&&!!row.template;field('use_replace').checked=!row.preset&&!!row.pattern;
  }
  refresh();dialog.showModal();find('.sf-body').scrollTop=0;field('name').focus()
 }
@@ -386,7 +374,11 @@ function save(test){
  const d=Object.fromEntries(new FormData(form));d.id=editId;d.enabled=field('enabled').checked;
  const channel=base.type==='call'?'local':find('#sf-dest').value;
  if(!channel)return error('请选择发送通道');
- d.channels=[channel];d.logic='all';d.use_template=field('use_template').checked;d.use_replace=field('use_replace').checked;
+ d.channels=[channel];d.logic='all';
+ const previous=rows.find(r=>r.id===editId);
+ const legacy=previous&&!previous.preset&&!d.preset?previous:{};
+ d.template=legacy.template||'';d.pattern=legacy.pattern||'';d.replacement=legacy.replacement||'';
+ d.use_template=!!d.template;d.use_replace=!!d.pattern;
  const key=d.match_field;delete d.match_field;delete d.single_op;
  if(key!=='multi')d.mode=key==='all'?'all':'and';
  d.conditions=d.mode==='all'?[]:Array.from(find('#sf-lines').children,row=>{const [a,b,c]=row.children;return {field:a.value,op:b.value,value:c.value}});
@@ -402,8 +394,7 @@ if(form)form.onchange=e=>{
  refresh();
 };
 root.addEventListener('click',e=>{
- const b=e.target.closest('button[data-act],button[data-tag]');if(!b)return;
- if(b.dataset.tag){const f=field('template');f.setRangeText(b.dataset.tag,f.selectionStart,f.selectionEnd,'end');f.focus();return}
+ const b=e.target.closest('button[data-act]');if(!b)return;
  const act=b.dataset.act,row=rows[b.parentNode.dataset.index];
  switch(act){
   case 'status':return showStatus(b.dataset.status);

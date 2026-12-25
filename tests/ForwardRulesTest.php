@@ -531,7 +531,9 @@ class ForwardRulesTest extends TestCase
                     $this->assertSame(['webServer'],array_column(\Chencongbao\SmsForwarderService\ChannelForms::definitions()['webhook']['fields'],'key'));
                     $this->assertStringNotContainsString('id="sf-dialog"', $html);
                 } else {
-                    foreach (['添加转发规则','启用该条转发规则','启用自定义模版','启用正则替换内容','丢弃','保存','测试'] as $caption) {
+                    $this->assertStringNotContainsString('启用自定义模版', $html);
+                    $this->assertStringNotContainsString('启用正则替换内容', $html);
+                    foreach (['添加转发规则','启用该条转发规则','丢弃','保存','测试'] as $caption) {
                         $this->assertStringContainsString($caption, $html);
                     }
                     preg_match_all('/name="match_field" value="([^"]+)"/', $html, $matches);
