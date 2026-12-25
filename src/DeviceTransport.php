@@ -52,7 +52,7 @@ final class DeviceTransport
             $id = $old->id ?? (string)Str::uuid();
             abort_unless(DB::table('sfs_nonces')->insertOrIgnore(['device_id'=>$id,'nonce'=>$ticket['nonce'],'created_at'=>now()]),409);
             $name = $old->name ?? $fields['model'];
-            $values = ['approval'=>'pending','enabled'=>false,'accepted'=>0,'online'=>false,
+            $values = ['webhook_public'=>null,'approval'=>'pending','enabled'=>false,'accepted'=>0,'online'=>false,
                 'secret'=>Crypt::encryptString('v2:'.bin2hex($root)), 'updated_at'=>now(),
                 'revision'=>($old->revision ?? 0)+1,'runtime_status'=>null,'runtime_at'=>null];
             if ($old) {

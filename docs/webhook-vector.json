@@ -1,0 +1,14 @@
+{
+  "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAsVSHqPuf7QBfd/+8i5ey2SzYa/E9tposA4hdUhztlLmvKUSdduqWt/IZ+ViXsbpSLR/ExFFSKzqS+y0wOutiw==",
+  "headers": {
+    "X-LP-Device": "b2e287cc-67ee-4085-a688-1c012a1e79bb",
+    "X-LP-Channel": "30403c87-bcdb-4de6-a5dd-3f4dc22de740",
+    "X-LP-Version": "ef3518c1-c966-4ddd-bba7-dd9dad92b02c",
+    "X-LP-Key": "84e33341ddf3f9f36b5672a74bd2e745fba6950798a06b7dd052cef4a4d09c68",
+    "X-LP-Message": "96262fe3-8c4a-493f-8454-df54b91018f3",
+    "X-LP-Time": "1700000000",
+    "X-LP-Nonce": "efb8718a-53f4-43dd-9b14-c4cb7d9356a9",
+    "X-LP-Signature": "MEUCIH2CrDOaxDr+tgaOJh2UoBbca6Ypnp5tlrhAQ/jhUf/EAiEA9xFPeyRylVnAD6rxdGc6Iq3AYrBdJLBQIzc1Shz1Wy0="
+  },
+  "body": "{\"message_id\":\"96262fe3-8c4a-493f-8454-df54b91018f3\",\"type\":\"sms\",\"source\":\"demo\",\"content\":\"测试样例\",\"received_at\":1699999999}"
+}

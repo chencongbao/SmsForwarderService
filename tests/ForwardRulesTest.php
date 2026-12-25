@@ -292,6 +292,51 @@ class ForwardRulesTest extends TestCase
         ForwardChannel::parse(['protected_fields'=>['pwd'=>'wrong-provider']]+$input,null);
     }
 
+    public function test_signed_phone_webhook_key_lifecycle(): void
+    {
+        $url='https://receiver.invalid/hook';
+        RuleManager::save(['action'=>'channel_save','provider'=>'webhook','execution'=>'phone',
+            'defaults'=>['device_signature'=>true], 'protected_fields'=>['webServer'=>$url]]+$this->sample(),1);
+        DB::table('sfs_devices')->update(['installation_hash'=>hash('sha256','fixture')]);
+        $input=['accepted'=>0,'managed_version'=>5,'channel_settings'=>true];
+        $legacy=$this->api('heartbeat',$input)->getData(true);
+        $ch=$legacy['policy']['channels'][0];
+        $this->assertTrue($ch['defaults']['device_signature']);
+        $this->assertEmpty($legacy['channel_settings']);
+        $this->assertEmpty($this->api('heartbeat',$input+['webhook_public'=>'bad'])->getData(true)['channel_settings']);
+        $pair=fn()=>openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_EC,'curve_name'=>'prime256v1']);
+        $encode=fn($key)=>preg_replace('/-----[^-]+-----|\s/','',openssl_pkey_get_details($key)['key']);
+        $public=$encode($pair());
+        $signed=$input+['webhook_public'=>$public];
+        $cfg=$this->api('heartbeat',$signed)->getData(true);
+        $this->assertSame(hash('sha256',base64_decode($public)),$cfg['webhook_kid']);
+        $this->assertSame($url,$cfg['channel_settings'][$ch['id']]['webServer']);
+        $this->assertEmpty($this->api('heartbeat',$input+['webhook_public'=>$encode($pair())])->getData(true)['channel_settings']);
+        $token=bin2hex(random_bytes(32));
+        config(['sms-forwarder.webhook_lookup_token'=>$token]);
+        $lookup=function($auth)use($ch){
+            $request=Request::create('https://fixture.invalid/api/sms-forwarder/v1/webhook-key/'.$this->id.'/'.$ch['id'],
+                'GET',[],[],[],['HTTP_AUTHORIZATION'=>'Bearer '.$auth]);
+            try {
+                return (new \Chencongbao\SmsForwarderService\WebhookKeys)->lookup($request,$this->id,$ch['id'])->getData(true);
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+                return $e->getStatusCode();
+            }
+        };
+        $this->assertSame(403,$lookup('bad'));
+        $this->assertSame($public,$lookup($token)['public']);
+        $this->assertSame($ch['settings_version'],$lookup($token)['version']);
+        DB::table('sfs_devices')->update(['approval'=>'disabled']);
+        $this->assertSame(404,$lookup($token));
+        DB::table('sfs_devices')->update(['approval'=>'approved']);
+        DB::table('sfs_devices')->update(['enabled'=>false]);
+        $this->assertSame(404,$lookup($token));
+        DB::table('sfs_devices')->update(['enabled'=>true]);
+        $this->assertSame(200,$this->api('logout',[])->status());
+        $this->assertSame(404,$lookup($token));
+        $this->assertNull(DB::table('sfs_devices')->value('webhook_public'));
+    }
+
     public function test_global_channel_settings_require_signed_bound_login(): void
     {
         $private = ['webServer'=>'https://example.invalid/test?token=fixture','Secret'=>'fixture-key'];

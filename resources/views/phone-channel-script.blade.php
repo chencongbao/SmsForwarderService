@@ -11,6 +11,7 @@ function openPhone(row){
  f.elements.namedItem('name').value=row.name||'';
  f.elements.namedItem('enabled').checked=row.enabled!==false;
  add(fields,'small','所有登录绑定的手机均可同步启用通道的凭据。敏感字段加密保存，留空保留原值。');
+ if(row.provider==='webhook'&&row.id)add(fields,'small','通道 ID　'+row.id);
  if(row.id&&row.execution!=='phone')add(fields,'small','切换通道模式时，请重新填写凭据。');
  for(const d of schema.fields){
   const k=d.key;
@@ -76,6 +77,11 @@ function openPhone(row){
   if(row.provider==='socket')for(const k of ['username','password','inMessageTopic','outMessageTopic','uriType','clientId','path','qos','retained'])show(k,value('method')===0);
   for(const k of ['at_mobiles','at_dingtalk_ids','at_user_ids','at_open_ids','toUser','toParty','toTag'])show(k,!value('at_all'));
   show('message_card',value('msg_type')===1);
+  if(row.provider==='webhook'){
+   const signed=value('device_signature');
+   for(const key of ['method','webParams','Secret','Response','headers','proxyType'])show(key,!signed);
+   if(signed)for(const key of ['proxyHost','proxyPort','proxyAuthenticator','proxyUsername','proxyPassword'])show(key,false);
+  }
  }
  f.oninput=update;f.onchange=update;update();
  dlg.oncancel=e=>{if(pending)e.preventDefault()};
@@ -95,6 +101,8 @@ function openPhone(row){
    if(clear?.checked){clear_fields.push(k);continue}
    if(!cards.get(k).hidden&&input.value.trim())protected_fields[k]=input.value;
   }
+  if(row.id && defaults.device_signature && !row.defaults?.device_signature &&
+     e.submitter?.value!=='check' && !confirm('开启设备签名会将本通道改为固定 JSON 格式，并清除原模板、密钥、自定义请求头和代理设置。建议先新建通道测试。确认继续？'))return;
   const data={protected_fields,clear_fields,execution:'phone',provider:row.provider,id:row.id||null,defaults,
    name:f.elements.namedItem('name').value.trim(),enabled:f.elements.namedItem('enabled').checked};
   return post(e.submitter?.value==='check'?'channel_check':'channel_save',data);

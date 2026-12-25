@@ -86,7 +86,7 @@ class Hub
             if ($op === 'logout') {
                 abort_unless($d->installation_hash, 403);
                 DB::table('sfs_devices')->where('id', $id)->update([
-                    'online' => false, 'secret' => null, 'accepted' => 0, 'updated_at' => now(),
+                    'online' => false, 'webhook_public'=>null, 'secret' => null, 'accepted' => 0, 'updated_at' => now(),
                 ]);
                 self::audit('logout', $id);
                 return [['status' => 'logged_out'], null];
@@ -138,7 +138,9 @@ class Hub
                 $a += DeviceProfile::sync($d, $data);
                 $config['config_stamp'] = self::configStamp($d, $policy, $enhanced);
                 if (($data['channel_settings'] ?? false) === true && $d->installation_hash) {
-                    $config['channel_settings'] = PhoneChannel::forBoundPhone($policy['channels'] ?? []);
+                    $kid = WebhookKeys::enroll($d,$data['webhook_public'] ?? null);
+                    if ($kid !== null) $config['webhook_kid'] = $kid;
+                    $config['channel_settings'] = PhoneChannel::forBoundPhone($policy['channels'] ?? [], $kid !== null);
                 }
                 $config['approval'] = 'approved';
                 $config['device_profile'] = true;

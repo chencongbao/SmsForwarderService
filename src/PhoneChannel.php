@@ -90,6 +90,16 @@ final class PhoneChannel
         if (isset($a['protected_fields']) && in_array($a['provider'], ['webhook','gotify'],true) && empty($private['webServer'])) {
             $fail('请填写 Webhook Server 地址');
         }
+        if ($a['provider']==='webhook' && !empty($defaults['device_signature'])) {
+            $url = parse_url($private['webServer'] ?? '');
+            if (empty($url['host']) || isset($url['user']) || isset($url['pass']) || isset($url['fragment'])) {
+                $fail('设备签名需要不含账号、密码和片段的 HTTPS 地址');
+            }
+            $defaults = ['device_signature'=>true];
+            $private = ['webServer'=>$private['webServer']];
+        } else {
+            unset($defaults['device_signature']);
+        }
         $sealed = $private ? [
             'sealed'=>Crypt::encryptString(json_encode($private, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)),
             'configured'=>array_keys($private),
@@ -99,11 +109,12 @@ final class PhoneChannel
     }
 
     /** Only for the signed heartbeat of a logged-in, owner-verified installation. */
-    public static function forBoundPhone(array $channels): array
+    public static function forBoundPhone(array $channels, bool $signed = false): array
     {
         $out = [];
         foreach ($channels as $channel) {
             if (($channel['execution'] ?? '') !== 'phone' || !$channel['enabled'] || empty($channel['sealed'])) continue;
+            if (!$signed && !empty($channel['defaults']['device_signature'])) continue;
             $out[$channel['id']] = json_decode(Crypt::decryptString($channel['sealed']), true, 32, JSON_THROW_ON_ERROR);
         }
         return $out;
