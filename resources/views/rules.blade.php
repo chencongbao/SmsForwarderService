@@ -73,8 +73,8 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 #sf-dialog header button{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:transparent;color:white;border:0;cursor:pointer}
 #sf-dialog header button:is(:hover,:focus-visible){background:rgba(255,255,255,.2)}
 #sf-dialog .sf-body{padding:10px;min-height:0;overflow:auto;overscroll-behavior:contain}
-#sf-dialog .sf-body>div:not(.alert),#sf-dialog .sf-body>label{display:block;padding:13px;background:#fff;border-radius:10px;margin:0 0 6px}
-#sf-dialog .sf-body>.sf-radio,#sf-dialog .sf-body>label.sf-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#sf-dialog :is(.sf-body,[id="sf-manual"])>div:not(.alert),#sf-dialog :is(.sf-body,[id="sf-manual"])>label{display:block;padding:13px;background:#fff;border-radius:10px;margin:0 0 6px}
+#sf-dialog :is(.sf-body,[id="sf-manual"])>.sf-radio,#sf-dialog :is(.sf-body,[id="sf-manual"])>label.sf-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #sf-dialog strong,#sf-dialog .sf-inline{font-size:16px;color:#626c74;font-weight:600}
 #sf-dialog .sf-radio strong{flex-basis:100%}
 #sf-dialog .sf-radio label,#sf-dialog .sf-flex label{margin:0;font-size:14px;font-weight:400}
@@ -121,7 +121,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 </div>
 @else
 <nav class="sf-tabs" aria-label="规则类型">
-@foreach($schema::TYPES as $k=>$name)
+@foreach($schema::FORWARD_TYPES as $k=>$name)
 <a href="{{ $link('rules',$k) }}" @if($type===$k) aria-current="page" @endif>{{ $name }}<small>{{ count($policy['forward'][$k]??[]) }}</small></a>
 @endforeach
 </nav>
@@ -137,9 +137,13 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <div class="sf-note">{{ $row['label'] }} · {{ $row['target'] }}</div>
 @else
 <div class="sf-note">@if($type!=='notification'){{ $row['slot']===-1?'不限卡槽':'SIM-'.($row['slot']+1) }} · @endif{{ ['all'=>'全部','and'=>'全部条件','or'=>'任一条件'][$row['mode']] }} → {{ implode(' → ',array_map(fn($id)=>$ruleLabels[$id]??'不可用',$row['channels'])) }}</div>
+@if(isset($row['preset']))
+<span class="badge badge-light">{{ $schema::SMS_PRESETS[$row['preset']] ?? '未知解析规则' }}</span>
+@else
 @foreach($row['conditions'] as $c)
 <span class="badge badge-light">{{ $schema::FIELDS[$type][$c['field']] }} {{ $schema::OPS[$c['op']] }} {{ $c['value'] }}</span>
 @endforeach
+@endif
 @endif
 </div>
 <div class="sf-flex" data-index="{{ $i }}">
@@ -209,6 +213,17 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @endforeach
 </div>
 @endif
+@if($type==='sms')
+<label class="sf-inline">短信解析规则
+<select class="form-control" name="preset">
+<option value="">自定义匹配</option>
+@foreach($schema::SMS_PRESETS as $code=>$label)
+<option value="{{ $code }}">{{ $label }}</option>
+@endforeach
+</select></label>
+<div id="sf-preset-note" hidden class="sf-note">只匹配 KBL 交易成功短信。输出银行、状态、金额、时间、数字备注和 RRN，不含手机号和客服电话。</div>
+@endif
+<div id="sf-manual" style="display:contents">
 <div class="sf-radio" role="group" aria-label="匹配字段"><strong>匹配字段</strong>
 @foreach(['all'=>'全部'] + $schema::FIELDS[$type] + ['multi'=>'多重匹配'] as $key=>$label)
 <label><input type="radio" name="match_field" value="{{ $key }}" @checked($key==='all')>{{ ['source'=>$type==='notification'?'APP包名':'手机号','uid'=>'UID'][$key]??$label }}</label>
@@ -231,6 +246,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 </div>
 <label class="sf-inline">启用正则替换内容<input name="use_replace" type="checkbox" role="switch"></label>
 <div id="sf-replace" class="sf-grid" hidden><input name="pattern" class="form-control" placeholder="正则表达式，不带分隔符"><input name="replacement" class="form-control" placeholder="替换内容，留空删除，支持 $1"></div>
+</div>
 <label class="sf-inline">启用该条转发规则<input type="checkbox" role="switch" name="enabled" checked></label>
 <div id="sf-sample" hidden><strong>模拟测试 · 不保存、不发送</strong>
 <div class="sf-grid mt-1">
@@ -322,6 +338,9 @@ function setDestination(channels){
  select.trigger('change.select2');
 }
 function refresh(){
+ const preset=!!field('preset')?.value;
+ find('#sf-manual').style.display=preset?'none':'contents';
+ if(field('preset'))find('#sf-preset-note').hidden=!preset;
  const key=field('match_field').value,multi=key==='multi',lines=find('#sf-lines');
  find('#sf-criteria').hidden=key==='all';
  field('mode').hidden=!multi;
@@ -352,12 +371,14 @@ function edit(row={}){
  for(const k of ['name','provider','target','agent','slot','mode','template','pattern','replacement'])if(field(k)&&row[k]!=null)field(k).value=row[k];
  field('enabled').checked=row.enabled!==false;
  if(!isChannel){
-  const conditions=row.conditions||[];
+  if(field('preset'))field('preset').value=row.preset||'';
+  const conditions=row.preset?[]:row.conditions||[];
   field('match_field').value=!conditions.length?'all':conditions.length===1?conditions[0].field:'multi';
   field('mode').value=row.mode==='or'?'or':'and';
-  find('#sf-result').textContent='';find('#sf-lines').replaceChildren();(row.conditions||[]).forEach(addLine);
+  find('#sf-result').textContent='';find('#sf-lines').replaceChildren();conditions.forEach(addLine);
   setDestination(row.channels||[]);
-  field('use_template').checked=!!row.template;field('use_replace').checked=!!row.pattern;
+  if(row.preset)for(const k of ['pattern','replacement','template'])field(k).value='';
+  field('use_template').checked=!row.preset&&!!row.template;field('use_replace').checked=!row.preset&&!!row.pattern;
  }
  refresh();dialog.showModal();find('.sf-body').scrollTop=0;field('name').focus()
 }

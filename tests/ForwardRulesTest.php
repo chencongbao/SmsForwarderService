@@ -476,6 +476,24 @@ class ForwardRulesTest extends TestCase
         RuleManager::save($sample, 1);
     }
 
+    public function test_kbl_sms_preset_matches_and_renders_only_transaction_fields(): void
+    {
+        $input=['preset'=>'kbl_success','slot'=>-1,'sources'=>'KBL']+$this->sample();
+        RuleManager::save($input,1);
+        $cfg=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
+        $rule=$cfg['policy']['forward']['sms'][0];
+        $this->assertSame('kbl_success',$rule['preset']);
+        $text='Transaction success for Rs 100.12 from 970****442 on 2026-12-21 09:27:18 Remark: 123123, RRN 51825991rp8J Customer Care:01-5970499 KBL';
+        $m=['type'=>'sms','source'=>'KBL','content'=>$text,'received_at'=>time()];
+        $this->assertTrue(ForwardRule::matches($rule,$m,'UTC'));
+        $this->assertSame("银行：KBL\n状态：交易成功\n金额：Rs 100.12\n时间：2026-12-21 09:27:18\n备注：123123\nRRN：51825991rp8J",ForwardRule::render($rule,$m,'UTC'));
+        foreach (['OTP 123456',$text.' extra',str_replace('success','failed',$text),str_replace('KBL','ABC',$text),str_replace('123123','note',$text)] as $invalid) {
+            $this->assertFalse(ForwardRule::matches($rule,['content'=>$invalid]+$m,'UTC'));
+        }
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        ForwardRule::parse(['type'=>'notification']+$input);
+    }
+
     public function test_admin_forms_render(): void
     {
         $devices = DB::table('sfs_devices')->get();
@@ -488,6 +506,12 @@ class ForwardRulesTest extends TestCase
         foreach (['channels', 'rules'] as $page) {
             foreach (['sms', 'notification', 'call'] as $type) {
                 $html = view('sfs::rules', compact('device', 'devices', 'sources', 'policy', 'page', 'type'))->render();
+                if ($page === 'rules' && $type !== 'call') {
+                    $this->assertStringNotContainsString('type=call', $html);
+                    $this->assertStringContainsString('type=sms', $html);
+                    $this->assertStringContainsString('type=notification', $html);
+                }
+                $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'name="preset"'));
                 $this->assertSame($page === 'rules' && $type !== 'call', str_contains($html, 'id="sf-rule-sources"'));
                 $this->assertSame($page === 'channels', str_contains($html, 'id="sf-picker"'));
                 if ($page === 'channels') {

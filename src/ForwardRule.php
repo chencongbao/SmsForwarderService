@@ -10,7 +10,8 @@ use Illuminate\Validation\ValidationException;
 
 final class ForwardRule
 {
-    public const TYPES = ['sms' => '短信', 'call' => '通话', 'notification' => '应用'];
+    public const FORWARD_TYPES = ['sms' => '短信', 'notification' => '应用'];
+    public const TYPES = self::FORWARD_TYPES + ['call' => '通话'];
 
     public const FIELDS = [
         'sms' => ['source' => '手机号 / 发件人', 'content' => '短信内容'],
@@ -24,8 +25,24 @@ final class ForwardRule
 
     public const TAGS = ['{source}', '{title}', '{content}', '{time}', '{slot}', '{call_type}', '{name}'];
 
+    public const SMS_PRESETS = ['kbl_success'=>'FoneBiz短信规则'];
+    private const KBL_PATTERN = '\ATransaction success for Rs ([0-9]{1,12}\.[0-9]{2}) from [0-9*]{7,15} on ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}) Remark: ([0-9]{1,20}), RRN ([a-z0-9]{6,30}) Customer Care:[0-9-]{6,18} KBL\z';
+
     public static function parse(array $input): array
     {
+        $preset = $input['preset'] ?? '';
+        if ($preset !== '') {
+            if (($input['type'] ?? '') !== 'sms' || $preset !== 'kbl_success') {
+                throw ValidationException::withMessages(['preset'=>'请选择有效的短信解析规则']);
+            }
+            // Use the same full-message expression for both matching and rendering on Android.
+            $input = [
+                'mode'=>'and', 'conditions'=>[['field'=>'content','op'=>'regex','value'=>self::KBL_PATTERN]],
+                'use_template'=>true, 'template'=>'{content}', 'use_replace'=>true,
+                'pattern'=>self::KBL_PATTERN,
+                'replacement'=>"银行：KBL\n状态：交易成功\n金额：Rs $1\n时间：$2\n备注：$3\nRRN：$4",
+            ] + $input;
+        }
         $a = Validator::make($input, [
             'type' => ['required', Rule::in(array_keys(self::TYPES))],
             'name' => 'nullable|string|max:64', 'enabled' => 'required|boolean',
@@ -67,7 +84,7 @@ final class ForwardRule
             self::checkRegex($pattern);
         }
 
-        return [
+        return ($preset === '' ? [] : ['preset'=>$preset]) + [
             'type' => $type, 'name' => trim($a['name'] ?? '') ?: self::TYPES[$type].'规则',
             'enabled' => (bool) $a['enabled'], 'channels' => array_values($a['channels']), 'logic' => $a['logic'],
             'slot' => $type === 'notification' ? -1 : (int) $a['slot'], 'mode' => $a['mode'],

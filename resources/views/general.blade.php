@@ -28,15 +28,8 @@
 @csrf
 <input type="hidden" name="revision" value="{{ $policy['global_revision'] }}">
 <section><h3>转发功能</h3>
-@foreach(['sms'=>'转发短信广播', 'call'=>'通话记录筛选', 'notification'=>'转发应用通知'] as $key=>$label)
+@foreach(['sms'=>'转发短信广播', 'notification'=>'转发应用通知'] as $key=>$label)
 <label class="line"><span>{{ $label }}</span><input type="checkbox" role="switch" name="{{ $key }}" @checked($g[$key])></label>
-@if($key==='call')
-<div class="choices"><small>通话类型</small>
-@foreach([3=>'未接来电',1=>'来电挂机',2=>'去电挂机',4=>'来电提醒',5=>'来电接通',6=>'去电拨出'] as $code=>$label)
-<label><input type="checkbox" name="call_types" value="{{ $code }}" @checked(in_array($code,$g['call_types'])) @disabled($code>3)> {{ $label }}</label>
-@endforeach
-</div>
-@endif
 @endforeach
 </section>
 @foreach(['消息过滤'=>['duplicate_seconds'=>['自动过滤多久内重复消息',0,120,'秒','0=禁用，判断重复：类型+来源+内容']], '请求设置'=>['retries'=>['最多重试',0,10,'次','设为 0 时不重试，重试间隔逐次递增'],'timeout'=>['单次超时',1,60,'秒','手机向服务端上报消息的请求时限']]] as $title=>$fields)
@@ -86,8 +79,8 @@
   e.preventDefault();
   const button=f.querySelector('[type=submit]');if(button.disabled)return;
   const fd=new FormData(f),data=Object.fromEntries(fd);
-  data.action='general';data.type='sms';data.call_types=fd.getAll('call_types').map(Number);
-  f.querySelectorAll('input[type=checkbox]:not([name=call_types])').forEach(i=>data[i.name]=i.checked);
+  data.action='general';data.type='sms';data.call=false;data.call_types=[];
+  f.querySelectorAll('input[type=checkbox]').forEach(i=>data[i.name]=i.checked);
   data.enhanced={revision:data.enhanced_revision};
   f.querySelectorAll('#sf-enhanced [name]').forEach(i=>{
    if(i.name!=='enhanced_revision')data.enhanced[i.name]=data[i.name];

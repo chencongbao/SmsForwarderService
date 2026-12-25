@@ -56,7 +56,8 @@ class Dashboard
         }
         if (in_array($page, ['rules', 'channels'], true)) {
             $type = request('type', 'sms');
-            abort_unless(is_string($type) && isset(ForwardRule::TYPES[$type]), 404);
+            if ($type === 'call') $type = 'sms';
+            abort_unless(is_string($type) && isset(ForwardRule::FORWARD_TYPES[$type]), 404);
             $policy = RuleManager::read();
             $sources = $policy['sources'][$type] ?? [];
             $html = view('sfs::rules', compact('policy', 'type', 'sources', 'page'))->render();
@@ -107,6 +108,8 @@ class Dashboard
             return response()->json(['saved'=>true]);
         }
         if (in_array($page, ['rules', 'channels', 'general', 'enhanced'], true)) {
+            abort_if($r->input('type') === 'call', 422, '已停止支持通话规则');
+            if ($page === 'general') $r->merge(['call'=>false, 'call_types'=>[]]);
             abort_unless(($page === 'general') === ($r->input('action') === 'general'), 422);
             try {
                 if ($page === 'enhanced') {
