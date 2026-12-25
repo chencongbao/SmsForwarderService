@@ -20,6 +20,12 @@ final class Forwarding
                 'general'=>$general + ['sms'=>false,'notification'=>false],
                 'retries'=>$general['retries'] ?? $policy['retries'] ?? 3],
         ];
+        if ($enabled && !empty($client['global_receipts'])) {
+            $b = DeviceProfile::read($device)['fonebiz'] ?? [];
+            if (($b['payee'] ?? '') !== '') {
+                $config['receipt_scope'] = ['payee'=>$b['payee'],'slot'=>$b['slot'] ?? -1];
+            }
+        }
         if (!$supported) $config['upgrade_required'] = true;
         $enhanced = EnhancedSettings::forClient($policy['enhanced'] ?? [], $client['enhanced_support'] ?? []);
         if ($enhanced && $enabled) $config['policy']['enhanced'] = $enhanced;

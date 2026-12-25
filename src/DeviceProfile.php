@@ -110,13 +110,11 @@ final class DeviceProfile
             ])['fonebiz'];
             $binding = array_map(static fn ($v)=>trim((string)$v), $binding);
             $old = $profile['fonebiz'] ?? null;
-            if (empty($binding['sms']) && empty($binding['notification'])) {
-                abort_unless(empty($binding['payee']),422,'请填写短信来源或应用包名');
+            if (($binding['payee'] ?? '') === '') {
                 unset($profile['fonebiz']);
             } else {
-                abort_if(empty($binding['payee']) || (!empty($binding['sms']) && !in_array($binding['slot'] ?? '', ['0','1'],true)),422,'请确认收款人编号和短信卡槽');
-                $binding['slot'] = empty($binding['sms']) ? -1 : (int)$binding['slot'];
-                $profile['fonebiz'] = $binding;
+                $profile['fonebiz'] = ['payee'=>$binding['payee'],
+                    'slot'=>in_array($binding['slot'] ?? '', ['0','1'],true) ? (int)$binding['slot'] : -1];
             }
             if ($old != ($profile['fonebiz'] ?? null)) {
                 $changes = ['revision'=>$device->revision+1,'accepted'=>0];

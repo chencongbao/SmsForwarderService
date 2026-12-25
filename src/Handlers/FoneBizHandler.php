@@ -6,14 +6,18 @@ use Chencongbao\SmsForwarderService\{Events\FoneBizReceiptReceived, Hub};
 
 final class FoneBizHandler extends AbstractMessageHandler
 {
-    public function subscriptions(array $profile): array
+    public function subscriptions(array $profile, array $general): array
     {
         $b = $profile['fonebiz'] ?? [];
         $entries = [];
+        if (($b['payee'] ?? '') === '') return [];
         foreach (['sms','notification'] as $type) {
-            if (!empty($b[$type])) {
-                $entries[] = ['type'=>$type,'source'=>$b[$type],'payee'=>$b['payee'],
-                    'slot'=>$type === 'sms' ? $b['slot'] : -1];
+            $slot = $type === 'sms' ? ($b['slot'] ?? -1) : -1;
+            if ($type === 'sms' && !in_array($slot,[0,1],true)) continue;
+            foreach ($general[$type.'_sources'] ?? [] as $source) {
+                if (is_string($source)) {
+                    $entries[] = ['type'=>$type,'source'=>$source,'payee'=>$b['payee'],'slot'=>$slot];
+                }
             }
         }
         return $entries;

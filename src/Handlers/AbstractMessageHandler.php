@@ -8,7 +8,7 @@ use Ramsey\Uuid\Uuid;
 
 abstract class AbstractMessageHandler
 {
-    abstract public function subscriptions(array $profile): array;
+    abstract public function subscriptions(array $profile, array $general): array;
     abstract protected function normalize(array $fields): array;
     abstract protected function reference(array $fields): string;
     abstract protected function event(string $deviceId, array $record): object;

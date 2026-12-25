@@ -78,14 +78,14 @@ foreach (['pending','disabled'] as $gate) {
     check(callApi('webhook',[])->status()===403 && callApi('diagnostics',[])->status()===403,$gate.' forwarding denied');
 }
 DB::table('sfs_devices')->where('id',$id)->update(['approval'=>'approved']);
-$bind = static function(string $package) use ($id) {
+$bind = static function(string $payee) use ($id) {
     $d=DB::table('sfs_devices')->where('id',$id)->first();
     Dashboard::change('devices',['id'=>$id,'action'=>'edit','stamp'=>DeviceProfile::stamp($d),'name'=>'demo',
-        'slots'=>[['note'=>''],['note'=>'']],'fonebiz'=>['sms'=>'10001','slot'=>'0','payee'=>'shop','notification'=>$package]],'admin');
+        'slots'=>[['note'=>''],['note'=>'']],'fonebiz'=>['slot'=>'0','payee'=>$payee]],'admin');
 };
 DB::table('sms_forwarding_config')->update(['settings'=>json_encode(['general'=>['sms'=>true,'notification'=>true,
     'sms_sources'=>['10001'],'notification_sources'=>['com.demo']]])]);
-$bind('com.demo');
+$bind('shop');
 Dashboard::change('config', ['id' => $id, 'enabled' => 1, 'name' => 'demo'], 'admin');
 $beat = ['managed_version'=>7,'accepted' => 0, 'battery' => 87, 'network' => 'wifi', 'sims' => [['slot' => 0, 'carrier' => 'demo']]];
 $config = callApi('heartbeat', $beat)->getData();
@@ -185,7 +185,7 @@ $notification = array_replace($msg,['type'=>'notification','message_id'=>(string
 $notification['content']['source']='com.demo';
 unset($notification['content']['slot']);
 check(callApi('webhook', $notification)->getData()->delivery === 'duplicate', 'notification');
-$bind('');
+$bind('shop2');
 check(callApi('webhook', $msg)->status() === 403, 'changes invalidate old consent');
 check(callApi('diagnostics',$eventsBatch)->status() === 403, 'diagnostics require active consent');
 DB::table('sfs_devices')->update(['last_seen' => now()->subHours(2)]);

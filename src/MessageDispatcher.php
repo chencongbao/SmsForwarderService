@@ -35,7 +35,7 @@ final class MessageDispatcher
         $profile = DeviceProfile::read($device);
         $entries = [];
         foreach (self::HANDLERS as $name => $class) {
-            foreach (app($class)->subscriptions($profile) as $entry) {
+            foreach (app($class)->subscriptions($profile,$policy['general'] ?? []) as $entry) {
                 $type = $entry['type'];
                 $allowed = $policy['general'][$type.'_sources'] ?? [];
                 if (!empty($policy['general'][$type]) && is_array($allowed)

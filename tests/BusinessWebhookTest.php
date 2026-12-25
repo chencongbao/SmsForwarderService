@@ -36,7 +36,7 @@ final class BusinessWebhookTest extends TestCase
         $d=DB::table('sfs_devices')->first();
         Dashboard::change('devices',['id'=>$this->id,'action'=>'edit','stamp'=>DeviceProfile::stamp($d),
             'name'=>'test','slots'=>[['manual'=>''],['manual'=>'']],
-            'fonebiz'=>['sms'=>'00123','slot'=>'1','notification'=>'test.wallet','payee'=>$payee]],'admin:1');
+            'fonebiz'=>['slot'=>'1','payee'=>$payee]],'admin:1');
     }
 
     private function post(string $op,array $data,?string $nonce=null,bool $bad=false)
@@ -108,10 +108,21 @@ final class BusinessWebhookTest extends TestCase
         $this->assertSame(0,DB::table('sfs_messages')->count());
     }
 
+    public function test_global_receipt_scope_is_independent_of_source_list(): void
+    {
+        foreach ([[],['00123','00456']] as $numbers) {
+            DB::table('sms_forwarding_config')->update(['settings'=>json_encode(['general'=>[
+                'sms'=>true,'sms_sources'=>$numbers,'notification'=>true,'notification_sources'=>[]]])]);
+            $cfg=$this->post('heartbeat',['accepted'=>2,'managed_version'=>7,'global_receipts'=>true])->getData(true);
+            $this->assertSame(['payee'=>'shop','slot'=>1],$cfg['receipt_scope']);
+            $this->assertSame($numbers,array_column($cfg['rules'],'source'));
+        }
+    }
+
     public function test_empty_sources_deny_independently(): void
     {
         $this->sync();
-        foreach ([[[],['test.wallet'],['notification']], [['00123'],[],['sms']], [[],[],[]], [['123'],['other.wallet'],[]]] as [$sms,$apps,$types]) {
+        foreach ([[[],['test.wallet'],['notification']], [['00123'],[],['sms']], [[],[],[]], [['123'],['other.wallet'],['sms','notification']]] as [$sms,$apps,$types]) {
             DB::table('sms_forwarding_config')->update(['settings'=>json_encode(['general'=>['sms'=>true,'notification'=>true,
                 'sms_sources'=>$sms,'notification_sources'=>$apps]])]);
             $this->assertSame($types,array_column($this->sync()['rules'],'type'));
