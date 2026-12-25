@@ -488,6 +488,7 @@ class ForwardRulesTest extends TestCase
         foreach (['channels', 'rules'] as $page) {
             foreach (['sms', 'notification', 'call'] as $type) {
                 $html = view('sfs::rules', compact('device', 'devices', 'sources', 'policy', 'page', 'type'))->render();
+                $this->assertSame($page === 'rules' && $type !== 'call', str_contains($html, 'id="sf-rule-sources"'));
                 $this->assertSame($page === 'channels', str_contains($html, 'id="sf-picker"'));
                 if ($page === 'channels') {
                     $this->assertStringContainsString('已启用<small>1</small>', $html);
@@ -714,6 +715,30 @@ class ForwardRulesTest extends TestCase
         $this->assertSame('32', RuleManager::read()['channels'][0]['options']['thread']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         ChannelOptions::parse('telegram', ['priority' => '1']);
+    }
+
+    public function test_inline_sources_save_sync_and_clear_independently(): void
+    {
+        RuleManager::save(['sources'=>" SHOP\nSHOP\n"] + $this->sample(), 1);
+        RuleManager::save(['type'=>'notification','mode'=>'all','revision'=>2,'sources'=>'com.example.test'] + $this->sample(), 1);
+        $sync=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
+        $this->assertSame(3,$sync['revision']);
+        $this->assertCount(2,$sync['rules']);
+        $this->assertEquals(['sms'=>'SHOP','notification'=>'com.example.test'],array_column($sync['rules'],'source','type'));
+        $before=RuleManager::read();
+        foreach (['sms'=>'SHOP','notification'=>'com.example.test'] as $type=>$source) {
+            $html=view('sfs::rules',['page'=>'rules','policy'=>$before,'type'=>$type,'sources'=>[$source]])->render();
+            $this->assertStringContainsString('>'.$source.'</textarea>', $html);
+        }
+        try {
+            RuleManager::save(['revision'=>3,'sources'=>'*'] + $this->sample(),1);
+            $this->fail('Wildcard accepted');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertSame($before,RuleManager::read());
+        }
+        RuleManager::save(['revision'=>3,'id'=>$before['forward']['sms'][0]['id'],'sources'=>null] + $this->sample(),1);
+        $sync=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
+        $this->assertSame([['type'=>'notification','source'=>'com.example.test']],$sync['rules']);
     }
 
     public function test_sms_without_global_sources_keeps_device_source_restrictions(): void

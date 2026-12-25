@@ -132,6 +132,13 @@ class Dashboard
                     $m['type'] = $rule['type'];
                     $m['slot'] = (int) $m['slot'];
                     $m['received_at'] = (new \DateTimeImmutable(($m['time'] ?? null) ?: 'now', new \DateTimeZone($zone)))->getTimestamp();
+                    if ($rule['type'] !== 'call' && $r->exists('sources')) {
+                        $r->validate(['sources' => 'nullable|string|max:8200']);
+                        $groups = RuleManager::withSources($policy['sources'] ?? [], $rule['type'], $r->input('sources'));
+                        if (!in_array($m['source'] ?? '', $groups[$rule['type']], true)) {
+                            return response()->json(['matched'=>false, 'output'=>'', 'reason'=>'模拟来源不在当前清单中']);
+                        }
+                    }
                     $match = ForwardRule::matches($rule, $m, $zone);
 
                     return response()->json(['matched' => $match, 'output' => $match ? ForwardRule::render($rule, $m, $zone) : '']);

@@ -184,6 +184,11 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <div class="alert alert-danger sf-form-error" hidden role="alert"></div>
 <label class="sf-inline">规则别名<input name="name" class="form-control" maxlength="64" placeholder="可选，例：快递验证码转发到钉钉"></label>
 <div @if($type==='call') hidden @endif>
+@if($type!=='call')
+<label for="sf-rule-sources"><strong>{{ $type==='sms'?'短信来源':'通知来源' }}</strong></label>
+<textarea id="sf-rule-sources" class="form-control" name="sources" rows="3" maxlength="8200" placeholder="{{ $type==='sms'?'每行一个完整号码或发件人，保留区号':'每行一个应用包名，例如 com.example.app' }}">{{ implode(chr(10),$policy['sources'][$type]??[]) }}</textarea>
+<div class="sf-note">所有设备的同类规则共用此清单。仅精确匹配，留空暂停此类转发。新增来源需手机确认。</div>
+@endif
 <div class="sf-flex sf-destination">
 <label for="sf-dest"><strong>发送通道</strong></label>
 <select class="form-control" id="sf-dest">
@@ -286,7 +291,7 @@ async function post(action,data){
   const reply=await res.json().catch(()=>({}));
   if(action==='channel_check' && res.ok && reply.checked){(nativeDialog?.open?nativeDialog.querySelector('[role=status]'):find('.sf-error')).textContent='字段格式正确，未发送消息';return}
   if(!res.ok||(!reply.revision&&action!=='test')||(action==='test'&&reply.matched===undefined))throw Error(reply.message||'保存失败，请刷新页面后重试');
-  if(action==='test'){find('#sf-result').textContent=reply.matched?'已匹配\n'+reply.output:'未匹配，请检查条件和启用状态';find('#sf-result').scrollIntoView({block:'nearest'})}
+  if(action==='test'){find('#sf-result').textContent=reply.matched?'已匹配\n'+reply.output:(reply.reason||'未匹配，请检查条件和启用状态');find('#sf-result').scrollIntoView({block:'nearest'})}
   else {
    const status=action==='channel_save'?(data.enabled?'enabled':'disabled'):find('[data-status][aria-pressed=true]')?.dataset.status;
    const url=new URL(@json($returnUrl),location.href);
@@ -367,6 +372,7 @@ function save(test){
  if(key!=='multi'&&key!=='all')d.conditions=[{...d.conditions[0],field:key}];
  if(test)d.sample={uid:d.uid,source:d.source,content:d.content,title:d.title,call_type:d.call_type,slot:d.sample_slot,time:d.time};
  for(const key of ['uid','source','content','title','call_type','sample_slot','time'])delete d[key];
+ if(!test&&field('sources')&&!d.sources.trim()&&!confirm('来源清单为空，所有设备的同类转发都将暂停。确认保存？'))return;
  return post(test?'test':'save',d)
 }
 if(form)form.onsubmit=e=>{e.preventDefault();save(false)};

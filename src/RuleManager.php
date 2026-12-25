@@ -54,6 +54,22 @@ final class RuleManager
         }
     }
 
+    public static function withSources(array $groups, string $type, ?string $raw): array
+    {
+        abort_unless(in_array($type, ['sms', 'notification'], true), 422);
+        $sources = array_values(array_unique(array_filter(array_map('trim', preg_split('/\R/', $raw ?? '')), 'strlen')));
+        foreach ($sources as $source) {
+            if (mb_strlen($source) > 160 || str_contains($source, '*')) {
+                throw ValidationException::withMessages(['sources' => '每行一个精确来源，最多 160 个字符，不支持 *']);
+            }
+        }
+        $groups[$type] = $sources;
+        if (array_sum(array_map('count', $groups)) > 50) {
+            throw ValidationException::withMessages(['sources' => '全局最多 50 个精确来源']);
+        }
+        return $groups;
+    }
+
     public static function save(array $data, int $actor): array
     {
         $a = Validator::make($data, [
@@ -74,6 +90,10 @@ final class RuleManager
             $rules = $policy['forward'][$type] ?? [];
             $id = $a['id'] ?? null;
             $index = array_search($id, array_column($rules, 'id'), true);
+            $syncSources = $action === 'sources' || ($action === 'save' && array_key_exists('sources', $data));
+            if ($syncSources) {
+                $policy['sources'] = self::withSources($policy['sources'] ?? [], $type, $a['sources'] ?? null);
+            }
             if ($action === 'general') {
                 $general = GeneralSettings::parse($data);
                 if (array_key_exists('enhanced', $data)) {
@@ -89,19 +109,7 @@ final class RuleManager
                 }
                 $policy['general'] = $general;
                 $policy['zone'] ??= config('app.timezone', 'UTC');
-            } elseif ($action === 'sources') {
-                abort_if($type === 'call', 422);
-                $sources = array_unique(array_filter(array_map('trim', preg_split('/\R/', $a['sources'] ?? '')), 'strlen'));
-                $policy['sources'][$type] = array_values($sources);
-                if (array_sum(array_map('count', $policy['sources'])) > 50) {
-                    throw ValidationException::withMessages(['sources' => '全局最多 50 个精确来源']);
-                }
-                foreach ($sources as $source) {
-                    if (mb_strlen($source) > 160 || str_contains($source, '*')) {
-                        throw ValidationException::withMessages(['sources' => '每行一个精确来源，最多 160 个字符，不支持 *']);
-                    }
-                }
-            } else {
+            } elseif ($action !== 'sources') {
                 if (str_starts_with($action, 'channel_')) {
                     $channels = $policy['channels'] ?? [];
                     $pos = array_search($id, array_column($channels, 'id'), true);
@@ -188,7 +196,7 @@ final class RuleManager
             // Call filters operate locally and do not change SMS/notification authorizations.
             if ($action === 'general' || $type !== 'call' || str_starts_with($action, 'channel_')) {
                 $devices = DB::table('sfs_devices')->where('status', 'active');
-                if ($action === 'sources') {
+                if ($syncSources) {
                     foreach ((clone $devices)->orderBy('id')->lockForUpdate()->pluck('id') as $device) {
                         self::projectSources($device, [$type => $policy['sources'][$type]]);
                     }
