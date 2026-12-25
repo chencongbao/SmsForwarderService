@@ -18,7 +18,7 @@ class Hub
     private static function configStamp(object $device, array $policy, array $enhanced): string
     {
         return hash('sha256', json_encode([
-            'versions-v1', self::systemName(), $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
+            'business-webhook-v1', self::systemName(), $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -60,7 +60,7 @@ class Hub
 
     public static function signed(string $op, string $body, string $id, string $timestamp, string $nonce, string $signature): array
     {
-        abort_unless(in_array($op, ['heartbeat', 'message', 'pulse', 'logout', 'apps', 'diagnostics', 'runtime', 'runlog', 'update'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
+        abort_unless(in_array($op, ['heartbeat', 'webhook', 'pulse', 'logout', 'apps', 'diagnostics', 'runtime', 'runlog', 'update'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
         $root = null;
         $aad = implode("\n", ['POST', '/api/sms-forwarder/v1/'.$op, $id, $timestamp, $nonce]);
         $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature, $aad, &$root) {
@@ -128,22 +128,17 @@ class Hub
                 return [['ok' => true, 'config_stamp' => self::configStamp($d, $policy, $enhanced)], Presence::touch($d) ? new Events\DeviceOnline($id) : null];
             }
             $policy = DevicePolicy::read($id);
-            $rules = DB::table('sfs_rules')->where('device_id', $id)->get(['type', 'source']);
+            if ($op === 'webhook') {
+                return MessageDispatcher::dispatch($d, $policy, $data);
+            }
             if ($op === 'heartbeat') {
                 $a = self::validate($data, ['battery' => 'nullable|integer|min:0|max:100', 'network' => 'nullable|string|max:32', 'version' => 'nullable|string|max:64', 'sims' => 'sometimes|array|max:4', 'sims.*' => 'array:slot,carrier', 'sims.*.slot' => 'required|integer|between:0,3', 'sims.*.carrier' => 'nullable|string|max:64', 'accepted' => 'required|integer|min:0']);
                 $a['sims'] = json_encode($a['sims'] ?? []);
                 $enhanced = DeviceApps::effective($id, $policy['enhanced'] ?? []);
                 if ($enhanced) $policy['enhanced'] = $enhanced;
-                $config = Forwarding::heartbeat($d, $data, $policy, $rules);
+                $config = Forwarding::heartbeat($d, $data, $policy);
                 $a += DeviceProfile::sync($d, $data);
                 $config['config_stamp'] = self::configStamp($d, $policy, $enhanced);
-                if (($data['channel_settings'] ?? false) === true && $d->installation_hash) {
-                    // Earlier clients could still issue unsigned channel tests.
-                    $kid = ($data['webhook_protocol'] ?? null) === 'LP-WEBHOOK-1'
-                        ? WebhookKeys::enroll($d,$data['webhook_public'] ?? null) : null;
-                    if ($kid !== null) $config['webhook_kid'] = $kid;
-                    $config['channel_settings'] = PhoneChannel::forBoundPhone($policy['channels'] ?? [], $kid !== null);
-                }
                 $config['approval'] = 'approved';
                 $config['device_profile'] = true;
                 $config['diagnostics'] = true;
@@ -154,20 +149,7 @@ class Hub
                 $a['accepted'] = $config['enabled'] && (int) $a['accepted'] === (int) $d->revision ? $d->revision : 0;
                 return [$config, Presence::touch($d, $a) ? new Events\DeviceOnline($id) : null];
             }
-            abort_unless(in_array($data['type'] ?? null, ['sms', 'notification'], true), 403);
-            $a = self::validate($data, ['message_id' => 'required|uuid', 'type' => 'required|in:sms,notification', 'source' => 'required|string|max:160', 'content' => 'required|string|max:8192', 'received_at' => 'required|integer|min:1', 'slot' => 'nullable|integer|between:-1,3', 'title' => 'nullable|string|max:256', 'revision' => 'required|integer']);
-            abort_unless($d->enabled && (int) $d->accepted === (int) $d->revision && (int) $a['revision'] === (int) $d->revision && $rules->contains(fn ($r) => $r->type === $a['type'] && $r->source === $a['source']), 403);
-            $matched = Forwarding::matchMessage($d, $policy, $data);
-            $mid = $a['message_id'];
-            $key = ['device_id' => $id, 'message_id' => $mid];
-            if (DB::table('sfs_messages')->where($key)->exists()) {
-                return [['duplicate' => true, 'delivery' => 'duplicate'], null];
-            }
-            DB::table('sfs_messages')->insert($key + ['type' => $a['type'], 'payload' => Crypt::encryptString(json_encode($a, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 'created_at' => now()]);
-            self::audit('received.'.$a['type'], $id);
-            $class = $a['type'] === 'sms' ? Events\SmsReceived::class : Events\NotificationReceived::class;
-
-            return [['duplicate' => false], new $class($id, $mid, $a), isset($matched['id']) ? [$policy, $matched, $data] : null, $a];
+            abort(404);
         }, 3);
         [$result,$event] = $outcome;
         // Only contact the distribution service after authentication and commit.
@@ -176,27 +158,6 @@ class Hub
         }
         if ($event) {
             self::notify($event);
-        }
-
-        // Never send inside the retried database transaction.
-        if (isset($outcome[2])) {
-            try {
-                $sent = app(ChannelDelivery::class)->deliver($id, ...$outcome[2]);
-            } catch (\Throwable $e) {
-                $sent = false;
-            }
-            $result['delivery'] = $sent ? 'sent' : 'failed';
-            if ($sent && $outcome[2][1]['channels'] === ['archive']) $result['archived'] = true;
-            // Preserve the original validated fields. Never retry delivery for a log write failure.
-            $record = $outcome[3];
-            $record['delivery'] = $sent && $outcome[2][1]['channels'] === ['archive']
-                ? 'archived' : $result['delivery'];
-            try {
-                DB::table('sfs_messages')->where('device_id', $id)->where('message_id', $record['message_id'])
-                    ->update(['payload' => Crypt::encryptString(json_encode($record, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))]);
-            } catch (\Throwable $e) {
-                error_log('SmsForwarderService: could not persist delivery status');
-            }
         }
 
         if ($op === 'heartbeat') {

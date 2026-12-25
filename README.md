@@ -4,7 +4,7 @@ Laravel 9 / PHP 8.1+ / Dcat Admin 2。独立 Composer 包，不依赖支付模�
 
 ## 本地安装与升级
 
-当前工作树包含全局规则和通道功能，尚未发布。v1.0.0 不包含本次改动。测试环境使用 Laravel 9.52.23、Dcat Admin 2.2.3-beta、PHP 8.1 和独立的 SQLite 数据库。新建环境时先核对框架依赖的安全公告和升级方案。
+当前业务协议要求 Android managed_version ≥ 7。旧端保留登录、心跳及更新能力，但停止上报。旧通道、密钥和规则不会下发，不自动转换为新授权。
 
 本地开发时在宿主 Composer 中注册本包的 path 仓库并启用 symlink。此路径应指向包含本文件的独立仓库。发布正式标签后再用可访问的 VCS 仓库和正式版本更新宿主锁文件。不要将本地 path 锁文件单独部署到服务器。
 
@@ -20,19 +20,19 @@ Laravel 9 / PHP 8.1+ / Dcat Admin 2。独立 Composer 包，不依赖支付模�
 
 默认支持独立配对和二维码。可选账号登录由宿主绑定 DeviceOwner 接口，lockName 在事务中锁定并校验账号，active 校验存量设备所有者。宿主将已经通过身份认证和限流的 POST 路由指向 DeviceBinding::bind。未绑定账号适配器时，拒绝账号绑定和已有账号设备的访问。包不读取宿主用户表或处理订单。
 
-所有设备共用短信、通话、应用规则与发送通道。通话仅在手机筛选。手机需要确认对应来源及接收方。启用高级通道参数需 managed_version 3 或更高，不兼容的旧设备会停用上报。检查配置只校验字段，不发送真实消息。设备配置单独控制重试，修改时保留宿主自定义字段。
+在设备管理中编辑已授权设备，填写 FoneBiz 收款人编号、短信来源及 SIM 卡槽，或填写通知应用包名。绑定加密保存到原有设备资料。换卡要重新核对绑定。通用设置可分别关闭短信或应用事件。
 
-在系统设置填写 API 的 HTTPS 根地址（无路径），或配置 SMS_FORWARDER_URL，默认 APP_URL。反代必须传递正确 host 和协议，宿主 API 白名单需允许该域名。请关闭对这三个 API 的请求体、响应体和认证头记录，不在生产开启调试。手机端填相同域名申请，管理员对照手机输入八位配对码；或后台生成有效期五分钟的单次二维码，手机扫码后确认域名。可关闭公开申请，仅用二维码。
+在系统设置填写 API 的 HTTPS 根地址（无路径），或配置 SMS_FORWARDER_URL，默认 APP_URL。反代必须传递正确 host 和协议，宿主 API 白名单需允许该域名。请关闭对所有 API 的请求体、响应体和认证头记录，不在生产开启调试。手机端填相同域名申请，管理员对照手机输入八位配对码；或后台生成有效期五分钟的单次二维码，手机扫码后确认域名。可关闭公开申请，仅用二维码。
 
-来源授权默认空。设备配置中启用后，手机同步并确认具体规则，另需开启对应系统权限和客户端转发开关。修改配置会立即使旧授权失效。设备页可在授权后同步本机号码。新版 Android 前台服务每 60 秒发送心跳，系统休眠、断网或限制后台运行可能造成延迟。最后心跳满 3 分钟显示异常，满 5 分钟离线。管理后台每 30 秒刷新当前页状态，显示最近 24 小时内最新 20 条离线告警和恢复通知。退出与切换账号不产生故障告警。宿主应每分钟运行 Laravel 调度，执行 sms-forwarder:maintain，清理超过 24 小时的待审核设备及超过保留期的消息和日志。上线时同步更新服务包和路由缓存，并确认设备已升级，旧版 15 分钟心跳会导致误报。设备撤销后旧密钥失效，已保存历史记录按保留期清理。
+手机确认绑定的服务器、来源和收款人后可持续上报。扩大来源、修改绑定或更换服务器需重新授权。每分钟心跳检查配置，断网和系统休眠可能造成延迟。保留每分钟 Laravel 调度，按保留期清理消息和日志。
 
-## 协议 v1
+## 统一业务 Webhook
 
-POST /api/sms-forwarder/v1/{register,heartbeat,pulse,logout,message,apps,diagnostics}，application/json，应用清单请求最大 1 MiB，其余请求最大 64 KiB。register 提交 id (UUID)、name、secret（手机生成 32 字节随机数的小写十六进制字符串）、可选 token。必须经 HTTPS，禁用重定向。服务端加密保存设备密钥和消息正文。返回 pending 或 active。配对码为 HMAC-SHA256(secret, "pair:"+id) 前八位十六进制大写。
+业务事件只 POST 到安装时绑定的 HTTPS 域名下的 /api/sms-forwarder/v1/webhook。旧 message 和 webhook-key 接口已下线。注册、心跳、应用清单、运行日志、诊断、更新及退出使用原管理接口。
 
-其他请求带 X-Device、X-Time（秒）、X-Nonce（每次新 UUID）、X-Signature。签名为 HMAC-SHA256，以 secret 文本为键，依次用 LF 拼接 POST、完整绝对路径（无域名和查询参数）、id、时间、nonce、原始 body 的 SHA256 小写十六进制，无尾换行。容差 300 秒。heartbeat 携带 accepted 版本（未确认填 0）、battery、network、version、sims，响应含 status、revision、enabled 和 rules。响应包含 pulse=true 时启用轻量签名心跳 pulse 和退出 logout，二者请求体均为 {}。退出成功后原密钥失效。message 携带 message_id（重试不变）、type、source、content、received_at（秒）、revision，可选 title / slot。按设备和消息 UUID 在保留期内去重。示例见 tests/run.php。
+沿用 X-Protocol 2。每次请求使用新 UUID 作为 X-Nonce，X-Time 容差 300 秒。按路径、设备、时间和 nonce 绑定附加认证数据，使用分离的请求和响应密钥进行 AES-256-GCM 加密，使用 HMAC-SHA256 验证请求签名。设备撤销、版本不符或未授权时拒收。服务器用 Laravel Crypt 加密保存回执，日志查询只允许管理员访问。
 
-事件位于 Chencongbao\\SmsForwarderService\\Events。SmsReceived、NotificationReceived 提供 deviceId、messageId、payload；DeviceOnline、DeviceOffline 提供 deviceId。在事务完成后同步派发。监听失败记录 listener.failed，不自动重放；消费者须独立保证幂等和对账。设备声明的消息不是付款凭证。
+Hub 完成传输验证，MessageDispatcher 根据固定白名单选择处理类。新增业务继承 Handlers/AbstractMessageHandler，提供绑定、字段校验、去重参考号和事件，并在 MessageDispatcher 注册。处理器在事务中归档，提交后发布事件。监听器异常会记录审计，不代表业务已经完成。
 
 ## 测试与回退
 
@@ -47,7 +47,7 @@ POST /api/sms-forwarder/v1/{register,heartbeat,pulse,logout,message,apps,diagnos
 
 ### 全天转发及诊断
 
-开启后全天使用已确认的来源、条件和通道。通用设置与单条规则不再限制时间或星期。旧规则同步给旧版手机时使用 00:00 至 00:00 和空星期，避免旧客户端继续过滤。
+只上报已授权来源的结构化回执。诊断可包含未匹配、重复、排队、拒收或服务端接收等状态，不携带短信正文。
 
 上线前运行包迁移 000008，更新路由缓存及定时任务，再升级手机。设备列表 → 查看日志 → 诊断显示处理时间、类型、结果和上报时间。手机仅对已启用且已授权的短信和应用通知记录诊断。签名 diagnostics 请求每批最多 100 条，仅包含随机事件编号、时间、类型和预定义结果，不包含消息内容和来源。最近 500 条未确认事件加密保存在本机，联网后随心跳或设备同步补传。退出清除未上报队列。后台按消息保留期清理。回滚需先恢复服务端与客户端旧版本，保留诊断表。若需要恢复原时段，发布前备份旧配置。
 
@@ -59,6 +59,6 @@ Laravel 调度器每五分钟运行一次 `php artisan sms-forwarder:versions`�
 
 ### FoneBiz 收款回传
 
-先升级 Android 至支持 managed_version 6 的版本，再在「转发规则 → 短信」选择「FoneBiz 收款回传」。在来源清单加入精确发件人，指定同一来源、已授权设备、SIM 卡槽、收款人编号和单个手机签名 Webhook 或 Telegram。每台设备可启用一条，优先匹配并替代该设备的旧 KBL 状态规则。旧客户端遇到本机收款回传配置会暂停转发并要求升级。手机在设置中核对并授权，之后无需逐条确认。变更绑定或接收目标后重新授权。撤销时关闭本机转发或停用此规则并同步，回退版本前先停用新规则。
+目前短信与通知都只解析已验证的 KBL 成功文本格式。业务信封含 business、message_id、revision、type、source、slot、received_at 和 fields。fields 只允许 event、amount、currency、time、rrn。收款人编号以服务端绑定为准，正文、标题、付款号码和备注不进入请求。
 
-仅支持 KBL 成功短信格式。回传 JSON 包含 event（transaction_success）、payee（后台绑定编号）、amount（两位小数字符串）、currency（NPR）、time（短信所示当地时间）和 rrn。手机号、备注和原文不进入该回传。Webhooks 应核验设备签名，按 X-LP-Message 去重并核对 RRN。短信无法证明实际收款人或到账结果，换卡需重新核对绑定，记账前应独立核对银行流水。
+同设备同收款人同 RRN 在记录保留期内只归档一次，金额或时间冲突返回 409。首次接收发布 Events/FoneBizReceiptReceived，不触发旧 SmsReceived 监听器，不自动入账。发布时更新包和路由缓存，升级客户端后重新授权。回滚先暂停上报，再成对恢复服务包和客户端，核对旧通道后再启用，无需回退数据表。

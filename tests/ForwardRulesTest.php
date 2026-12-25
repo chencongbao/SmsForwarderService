@@ -33,7 +33,7 @@ class ForwardRulesTest extends TestCase
         DB::table('sfs_settings')->update(['url' => 'https://fixture.invalid']);
         $this->id = (string) Str::uuid();
         $this->key = bin2hex(random_bytes(32));
-        DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '测试机', 'approval'=>'approved', 'enabled' => 1, 'status' => 'active', 'secret' => Crypt::encryptString('v2:'.$this->key)]);
+        DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '测试机', 'installation_hash'=>hash('sha256','fixture'), 'approval'=>'approved', 'enabled' => 1, 'status' => 'active', 'secret' => Crypt::encryptString('v2:'.$this->key)]);
     }
 
     public function test_device_overview_separates_devices_and_types(): void
@@ -101,12 +101,13 @@ class ForwardRulesTest extends TestCase
                 (new \Chencongbao\SmsForwarderService\Dashboard)->show($page, $key);
                 $this->fail('unexpected access');
             } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $error) {
-                $this->assertSame(403, $error->getStatusCode());
+                $this->assertSame(in_array($key,['rules','channels']) ? 404 : 403, $error->getStatusCode());
             }
         }
         $guard->admin = true;
         event('admin:booted');
-        $this->assertContains('sms-forwarder/channels', array_column($menu->nodes, 'uri'));
+        $this->assertNotContains('sms-forwarder/rules', array_column($menu->nodes, 'uri'));
+        $this->assertNotContains('sms-forwarder/channels', array_column($menu->nodes, 'uri'));
         $this->assertContains('sms-forwarder/general', array_column($menu->nodes, 'uri'));
         $this->assertNotContains('sms-forwarder/enhanced', array_column($menu->nodes, 'uri'));
         $this->assertNotContains('sms-forwarder/managed', array_column($menu->nodes, 'uri'));
@@ -177,7 +178,7 @@ class ForwardRulesTest extends TestCase
     public function test_device_app_override_is_sent_and_global_can_be_restored(): void
     {
         $class = \Chencongbao\SmsForwarderService\DeviceApps::class;
-        $read = fn () => $this->api('heartbeat',['accepted'=>0,'enhanced_support'=>['preload','dismiss']])->getData(true);
+        $read = fn () => $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>['preload','dismiss']])->getData(true);
         $save = function ($mode) use ($class) {
             preg_match('/name="stamp" value="([0-9a-f]+)"/', $class::render($this->id), $matches);
             $class::save(['id'=>$this->id, 'mode'=>$mode, 'stamp'=>$matches[1], 'sync'=>1,
@@ -205,16 +206,16 @@ class ForwardRulesTest extends TestCase
         $this->assertSame(1, $class::save($input, 1)['revision']);
         $this->assertSame(1, RuleManager::read()['global_revision']);
         $this->assertArrayNotHasKey('enhanced', $this->api('heartbeat',['accepted'=>0])->getData(true)['policy']);
-        $cfg = $this->api('heartbeat',['accepted'=>0,'enhanced_support'=>['preload','proximity']])->getData(true);
+        $cfg = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>['preload','proximity']])->getData(true);
         $this->assertSame(['proximity'=>false,'preload'=>true,'user_apps'=>true,'system_apps'=>false,'revision'=>1], $cfg['policy']['enhanced']);
-        $full = $this->api('heartbeat',['accepted'=>0,'enhanced_support'=>$class::FEATURES])->getData(true);
+        $full = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>$class::FEATURES])->getData(true);
         $this->assertSame(['org.example.app'], $full['policy']['enhanced']['packages']);
         foreach ($class::FEATURES as $feature) {
             $this->assertTrue($full['policy']['enhanced'][$feature]);
         }
         $this->assertSame($cfg['revision'], $full['revision']);
         $class::save(['revision'=>1,'dismiss'=>false, 'gps'=>false] + $input,1);
-        $limited = $this->api('heartbeat',['accepted'=>0,'enhanced_support'=>['dismiss','gps']])->getData(true);
+        $limited = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>['dismiss','gps']])->getData(true);
         $this->assertSame(['gps'=>false,'dismiss'=>false,'packages'=>[],'revision'=>2], $limited['policy']['enhanced']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         $class::save(['revision'=>2,'packages'=>'*'] + $input,1);
@@ -253,11 +254,11 @@ class ForwardRulesTest extends TestCase
         $legacy = $this->api('heartbeat',['accepted'=>0,'managed_version'=>3])->getData(true);
         $this->assertFalse($legacy['enabled']);
         $this->assertTrue($legacy['upgrade_required']);
-        $cfg = $this->api('heartbeat',['accepted'=>0,'managed_version'=>4])->getData(true);
+        $cfg = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7])->getData(true);
         $this->assertTrue($cfg['enabled']);
         $this->assertSame(2, $cfg['policy']['retries']);
         $this->assertSame(60, $cfg['policy']['general']['timeout']);
-        $this->assertSame([3], $cfg['policy']['general']['call_types']);
+        $this->assertArrayNotHasKey('call_types', $cfg['policy']['general']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         RuleManager::save(['revision'=>2,'timeout'=>61]+$input,1);
     }
@@ -349,7 +350,7 @@ class ForwardRulesTest extends TestCase
         $this->assertArrayNotHasKey('credentials',$new);
     }
 
-    public function test_signed_phone_webhook_key_lifecycle(): void
+    public function test_legacy_webhook_keys_no_longer_distributed(): void
     {
         $url='https://receiver.invalid/hook';
         RuleManager::save(['action'=>'channel_save','provider'=>'webhook','execution'=>'phone',
@@ -357,43 +358,10 @@ class ForwardRulesTest extends TestCase
         DB::table('sfs_devices')->update(['installation_hash'=>hash('sha256','fixture')]);
         $input=['accepted'=>0,'managed_version'=>5,'channel_settings'=>true];
         $legacy=$this->api('heartbeat',$input)->getData(true);
-        $ch=$legacy['policy']['channels'][0];
-        $this->assertTrue($ch['defaults']['device_signature']);
-        $this->assertEmpty($legacy['channel_settings']);
-        $this->assertEmpty($this->api('heartbeat',$input+['webhook_public'=>'bad'])->getData(true)['channel_settings']);
-        $pair=fn()=>openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_EC,'curve_name'=>'prime256v1']);
-        $encode=fn($key)=>preg_replace('/-----[^-]+-----|\s/','',openssl_pkey_get_details($key)['key']);
-        $public=$encode($pair());
-        $this->assertEmpty($this->api('heartbeat',$input+['webhook_public'=>$public])->getData(true)['channel_settings']);
-        $input['webhook_protocol']='LP-WEBHOOK-1';
-        $signed=$input+['webhook_public'=>$public];
-        $cfg=$this->api('heartbeat',$signed)->getData(true);
-        $this->assertSame(hash('sha256',base64_decode($public)),$cfg['webhook_kid']);
-        $this->assertSame($url,$cfg['channel_settings'][$ch['id']]['webServer']);
-        $this->assertEmpty($this->api('heartbeat',$input+['webhook_public'=>$encode($pair())])->getData(true)['channel_settings']);
-        $token=bin2hex(random_bytes(32));
-        config(['sms-forwarder.webhook_lookup_token'=>$token]);
-        $lookup=function($auth)use($ch){
-            $request=Request::create('https://fixture.invalid/api/sms-forwarder/v1/webhook-key/'.$this->id.'/'.$ch['id'],
-                'GET',[],[],[],['HTTP_AUTHORIZATION'=>'Bearer '.$auth]);
-            try {
-                return (new \Chencongbao\SmsForwarderService\WebhookKeys)->lookup($request,$this->id,$ch['id'])->getData(true);
-            } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-                return $e->getStatusCode();
-            }
-        };
-        $this->assertSame(403,$lookup('bad'));
-        $this->assertSame($public,$lookup($token)['public']);
-        $this->assertSame($ch['settings_version'],$lookup($token)['version']);
-        DB::table('sfs_devices')->update(['approval'=>'disabled']);
-        $this->assertSame(404,$lookup($token));
-        DB::table('sfs_devices')->update(['approval'=>'approved']);
-        DB::table('sfs_devices')->update(['enabled'=>false]);
-        $this->assertSame(404,$lookup($token));
-        DB::table('sfs_devices')->update(['enabled'=>true]);
-        $this->assertSame(200,$this->api('logout',[])->status());
-        $this->assertSame(404,$lookup($token));
-        $this->assertNull(DB::table('sfs_devices')->value('webhook_public'));
+        $this->assertArrayNotHasKey('channel_settings',$legacy);
+        $this->assertArrayNotHasKey('channels',$legacy['policy']);
+        $this->assertArrayNotHasKey('webhook_kid',$legacy);
+        $this->assertTrue($legacy['upgrade_required']);
     }
 
     public function test_global_channel_settings_require_signed_bound_login(): void
@@ -409,13 +377,8 @@ class ForwardRulesTest extends TestCase
         });
         DB::table('sfs_devices')->where('id',$this->id)->update(['installation_hash'=>hash('sha256','fixture')]);
         $cfg=$this->api('heartbeat',$input)->getData(true);
-        $id=$cfg['policy']['channels'][0]['id'];
-        $this->assertSame($private,$cfg['channel_settings'][$id]);
-        $this->assertSame(array_keys($private),$cfg['policy']['channels'][0]['configured']);
-        $this->assertStringNotContainsString('fixture-key',json_encode($cfg['policy']));
-        $this->assertArrayNotHasKey('channel_settings',$this->api('heartbeat',['accepted'=>0])->getData(true));
-        RuleManager::save(['action'=>'channel_toggle','id'=>$id,'revision'=>2]+$this->sample(),1);
-        $this->assertEmpty($this->api('heartbeat',$input)->getData(true)['channel_settings']);
+        $this->assertArrayNotHasKey('channel_settings',$cfg);
+        $this->assertStringNotContainsString('fixture-key',json_encode($cfg));
         DB::table('sfs_devices')->where('id',$this->id)->update(['owner_id'=>43]);
         $this->assertSame(401,$this->api('heartbeat',$input)->getStatusCode());
     }
@@ -442,20 +405,14 @@ class ForwardRulesTest extends TestCase
         $old=$this->api('heartbeat',['accepted'=>0,'managed_version'=>4])->getData(true);
         $this->assertTrue($old['upgrade_required']);
         $this->assertFalse($old['enabled']);
-        $config=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
+        $config=$this->api('heartbeat',['accepted'=>0,'managed_version'=>7])->getData(true);
         $this->assertTrue($config['enabled']);
-        $policy=$config['policy'];
-        $this->assertCount(16,$policy['channels']);
-        foreach ($policy['channels'] as $channel) {
-            $this->assertSame('phone',$channel['execution']);
-            $this->assertArrayNotHasKey('credentials',$channel);
-            $this->assertTrue(ForwardChannel::local($policy,['channels'=>[$channel['id']]]));
-        }
+        $this->assertArrayNotHasKey('channels',$config['policy']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         ForwardChannel::parse(['execution'=>'phone','provider'=>'email','defaults'=>['pwd'=>'not-a-real-password']]+$sample,null);
     }
 
-    public function test_save_sync_deliver_once(): void
+    public function test_legacy_uploads_cannot_trigger_delivery(): void
     {
         $sample = $this->sample();
         RuleManager::save(['action' => 'sources', 'sources' => 'SHOP'] + $sample, 1);
@@ -468,36 +425,10 @@ class ForwardRulesTest extends TestCase
         $this->assertFalse($legacy['enabled']);
         $config = $this->api('heartbeat', ['accepted' => 4, 'managed_version' => 2])->getData(true);
         $this->assertSame(4, $config['revision']);
-        $this->assertArrayNotHasKey('credentials', $config['policy']['channels'][0]);
-        if (getenv('SF_PREVIEW_DIR')) {
-            file_put_contents(getenv('SF_PREVIEW_DIR').'/sync.json', json_encode($config, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
-        }
-        $rule = $config['policy']['forward']['sms'][0];
-        $message = ['type' => 'sms', 'revision' => 4, 'message_id' => (string) Str::uuid(), 'slot' => 0, 'source' => 'SHOP', 'content' => 'Ready 123',
-            'rule_id' => $rule['id'], 'received_at' => strtotime('2026-12-22 06:00 UTC')];
-        $fake = new class extends ChannelDelivery
-        {
-            public array $sent = [];
-
-            protected function request(string $url, ?array $data, array $headers = [], bool $form = false, string $method = 'POST', string $expected = ''): array
-            {
-                $this->sent[] = $data;
-
-                return ['id'=>1];
-            }
-        };
-        app()->instance(ChannelDelivery::class, $fake);
-        foreach (['source' => 'OTHER', 'type' => 'call', 'slot' => 1, 'revision' => 3, 'rule_id' => 'other'] as $k => $v) {
-            $this->assertSame(403, $this->api('message', [$k => $v] + $message)->getStatusCode());
-        }
-        $this->assertSame('sent', $this->api('message', $message)->getData(true)['delivery']);
-        $this->assertSame('duplicate', $this->api('message', $message)->getData(true)['delivery']);
-        $this->assertSame([['title' => '提醒', 'message' => '提醒 SIM-1 Ready ***']], $fake->sent);
-        $this->assertSame(1, DB::table('sfs_messages')->count());
-        RuleManager::save(['action' => 'delete', 'id' => $rule['id'], 'revision' => 4] + $sample, 1);
-        $this->assertNull(ForwardRule::first(DevicePolicy::read($this->id), $message));
-        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
-        RuleManager::save($sample, 1);
+        $this->assertArrayNotHasKey('channels',$config['policy']);
+        $this->assertArrayNotHasKey('forward',$config['policy']);
+        $this->assertSame(401,$this->api('message',['content'=>'private'])->status());
+        $this->assertSame(0,DB::table('sfs_messages')->count());
     }
 
     public function test_optional_sms_preset_never_matches_until_selected(): void
@@ -512,7 +443,7 @@ class ForwardRulesTest extends TestCase
         }
         RuleManager::save(['preset'=>'none','sources'=>'SHOP']+$this->sample(),1);
         $sync=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
-        $this->assertSame($rule['conditions'],$sync['policy']['forward']['sms'][0]['conditions']);
+        $this->assertArrayNotHasKey('forward',$sync['policy']);
     }
 
     public function test_receipt_is_scoped_to_one_device_source_and_slot(): void
@@ -539,7 +470,8 @@ class ForwardRulesTest extends TestCase
         }
         $sync=static fn ($v)=>\Chencongbao\SmsForwarderService\Forwarding::heartbeat($device,['managed_version'=>$v],$policy,collect());
         $this->assertFalse($sync(5)['enabled']);
-        $rule=$sync(6)['policy']['forward']['sms'][0];
+        $this->assertSame([],$sync(6)['rules']);
+        $rule=$policy['forward']['sms'][0];
         $this->assertSame('shop-01',$rule['payee']);
         $m=['type'=>'sms','slot'=>0,'source'=>'KBL','received_at'=>time(),
             'content'=>'Transaction success for Rs 100.12 from 970****442 on 2026-12-21 09:27:18 Remark: 123123, RRN 51825991rp8J Customer Care:01-5970499 KBL'];
@@ -552,7 +484,7 @@ class ForwardRulesTest extends TestCase
         $device->id=(string) Str::uuid();
         $policy['sources']=[];
         $other=\Chencongbao\SmsForwarderService\Forwarding::heartbeat($device,['managed_version'=>6],$policy,collect());
-        $this->assertSame([],$other['policy']['forward']['sms']);
+        $this->assertSame([],$other['rules']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         ForwardRule::parse(['slot'=>-1]+$input);
     }
@@ -562,7 +494,8 @@ class ForwardRulesTest extends TestCase
         $input=['preset'=>'kbl_success','slot'=>-1,'sources'=>'KBL']+$this->sample();
         RuleManager::save($input,1);
         $cfg=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
-        $rule=$cfg['policy']['forward']['sms'][0];
+        $this->assertArrayNotHasKey('forward',$cfg['policy']);
+        $rule=RuleManager::read()['forward']['sms'][0];
         $this->assertSame('kbl_success',$rule['preset']);
         $text='Transaction success for Rs 100.12 from 970****442 on 2026-12-21 09:27:18 Remark: 123123, RRN 51825991rp8J Customer Care:01-5970499 KBL';
         $m=['type'=>'sms','source'=>'KBL','content'=>$text,'received_at'=>time()];
@@ -717,7 +650,7 @@ class ForwardRulesTest extends TestCase
         $this->assertSame('local', ForwardRule::first($policy, ['type' => 'call', 'call_type' => '未接', 'received_at' => strtotime('2026-12-22 06:00 UTC')])['channels'][0]);
         $this->assertNotNull(ForwardRule::first($policy, ['type' => 'call', 'call_type' => '未接', 'received_at' => strtotime('2026-12-21 06:00 UTC')]));
         $this->assertSame(-1, ForwardRule::first($policy, ['type' => 'notification', 'title' => '发货通知', 'received_at' => strtotime('2026-12-22 06:00 UTC')])['slot']);
-        $this->assertSame(403, $this->api('message', ['type' => 'call', 'revision' => 3, 'content' => 'test', 'source' => '123'])->getStatusCode());
+        $this->assertSame(401, $this->api('message', ['type' => 'call', 'revision' => 3, 'content' => 'test', 'source' => '123'])->getStatusCode());
         $this->assertSame(0, DB::table('sfs_messages')->count());
     }
 
@@ -804,7 +737,7 @@ class ForwardRulesTest extends TestCase
         $this->assertFalse($old['enabled']);
         $this->assertTrue($old['upgrade_required']);
         $updated = $this->api('heartbeat', ['accepted' => 0, 'managed_version' => 3])->getData(true);
-        $this->assertSame('{sender},+123456789', $updated['policy']['channels'][0]['target']);
+        $this->assertArrayNotHasKey('channels',$updated['policy']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         ForwardChannel::parse(['target' => '{sender},SHOP'] + $input, null);
     }
@@ -815,7 +748,8 @@ class ForwardRulesTest extends TestCase
             'name' => '测试', 'key' => '123:mock', 'options' => ['thread' => '28']];
         RuleManager::save(['revision' => 1] + $input, 1);
         $config = $this->api('heartbeat', ['accepted' => 0, 'managed_version' => 3])->getData(true);
-        $channel = $config['policy']['channels'][0];
+        $this->assertArrayNotHasKey('channels',$config['policy']);
+        $channel = ForwardChannel::summaries(RuleManager::read())[0];
         $this->assertStringContainsString('话题 ID 28', $channel['details']);
         $this->assertStringNotContainsString('123:mock', json_encode($config));
         $this->assertTrue($this->api('heartbeat', ['accepted' => 0, 'managed_version' => 2])->getData(true)['upgrade_required']);
@@ -833,8 +767,7 @@ class ForwardRulesTest extends TestCase
         RuleManager::save(['type'=>'notification','mode'=>'all','revision'=>2,'sources'=>'com.example.test'] + $this->sample(), 1);
         $sync=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
         $this->assertSame(3,$sync['revision']);
-        $this->assertCount(2,$sync['rules']);
-        $this->assertEquals(['sms'=>'SHOP','notification'=>'com.example.test'],array_column($sync['rules'],'source','type'));
+        $this->assertSame([],$sync['rules']);
         $before=RuleManager::read();
         foreach (['sms'=>'SHOP','notification'=>'com.example.test'] as $type=>$source) {
             $html=view('sfs::rules',['page'=>'rules','policy'=>$before,'type'=>$type,'sources'=>[$source]])->render();
@@ -848,7 +781,7 @@ class ForwardRulesTest extends TestCase
         }
         RuleManager::save(['revision'=>3,'id'=>$before['forward']['sms'][0]['id'],'sources'=>null] + $this->sample(),1);
         $sync=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
-        $this->assertSame([['type'=>'notification','source'=>'com.example.test']],$sync['rules']);
+        $this->assertSame([],$sync['rules']);
     }
 
     public function test_sms_without_global_sources_keeps_device_source_restrictions(): void
@@ -856,11 +789,8 @@ class ForwardRulesTest extends TestCase
         DB::table('sfs_rules')->insert(['device_id' => $this->id, 'type' => 'sms', 'source' => 'SHOP']);
         RuleManager::save(['mode' => 'all', 'slot' => -1] + $this->sample(), 1);
         $sync = $this->api('heartbeat', ['accepted' => 2, 'managed_version' => 2])->getData(true);
-        $this->assertSame([['type' => 'sms', 'source' => 'SHOP']], $sync['rules']);
-        $message = ['type' => 'sms', 'revision' => 2, 'message_id' => (string) Str::uuid(), 'content' => 'Ready 123',
-            'received_at' => time(), 'rule_id' => $sync['policy']['forward']['sms'][0]['id']];
-        $this->assertSame(403, $this->api('message', ['source' => 'OTHER'] + $message)->getStatusCode());
-        $this->assertSame(200, $this->api('message', ['source' => 'SHOP'] + $message)->getStatusCode());
+        $this->assertSame([],$sync['rules']);
+        $this->assertSame(0,(int)DB::table('sfs_devices')->value('accepted'));
     }
 
     public function test_one_configuration_for_existing_and_new_devices_with_isolated_categories(): void
@@ -879,11 +809,8 @@ class ForwardRulesTest extends TestCase
         $sync = $this->api('heartbeat', ['accepted' => 0, 'managed_version' => 2])->getData(true);
         $this->assertFalse($sync['enabled']);
         $this->assertSame(5, $sync['policy']['global_revision']);
-        $this->assertSame('SHOP', $sync['rules'][0]['source']);
-        $this->assertEquals(DevicePolicy::read($old)['forward'], $sync['policy']['forward']);
-        foreach (['sms', 'call', 'notification'] as $type) {
-            $this->assertCount(1, $sync['policy']['forward'][$type]);
-        }
+        $this->assertSame([],$sync['rules']);
+        $this->assertArrayNotHasKey('forward',$sync['policy']);
         RuleManager::save(['action' => 'reset', 'type' => 'call', 'revision' => 5] + $a, 1);
         $this->assertArrayNotHasKey('call', RuleManager::read()['forward']);
         $this->assertCount(2, RuleManager::read()['forward']);
@@ -912,7 +839,7 @@ class ForwardRulesTest extends TestCase
                 $event = ['id'=>(string)Str::uuid(),'kind'=>'open','detail'=>'','at'=>time()];
                 $this->assertSame(1,$this->api('runlog',['events'=>[$event]])->getData()->accepted);
                 $this->assertSame(403,$this->api('apps',[])->getStatusCode());
-                foreach (['message','diagnostics'] as $op) {
+                foreach (['webhook','diagnostics'] as $op) {
                     $this->assertSame(403,$this->api($op,[])->getStatusCode(),$op);
                 }
             }

@@ -37,11 +37,9 @@ class ServiceProvider extends \Illuminate\Support\ServiceProvider
         if ($this->app->routesAreCached()) {
             return;
         }
-        Route::get('api/sms-forwarder/v1/webhook-key/{device}/{channel}', [WebhookKeys::class,'lookup'])
-            ->middleware(['api','throttle:300,1,sfs-webhook-key']);
         Route::prefix('api/sms-forwarder/v1')->middleware(['api', 'throttle:60,1'])->group(function () {
             Route::post('register', [Api::class, 'register'])->middleware('throttle:6,1,sfs-register');
-            foreach (['heartbeat', 'message', 'pulse', 'logout', 'apps', 'diagnostics', 'runtime', 'runlog', 'update'] as $op) {
+            foreach (['heartbeat', 'webhook', 'pulse', 'logout', 'apps', 'diagnostics', 'runtime', 'runlog', 'update'] as $op) {
                 Route::post($op, [Api::class, 'signed'])->defaults('operation', $op);
             }
         });

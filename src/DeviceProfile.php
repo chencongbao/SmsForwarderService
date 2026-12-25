@@ -99,7 +99,30 @@ final class DeviceProfile
             unset($slot['changed']);
             $profile['slots'][$i] = $slot;
         }
-        return ['name' => trim($a['name']), 'device_profile' => self::encode($profile)];
+        $changes = [];
+        if (array_key_exists('fonebiz',$data)) {
+            $binding = Hub::validate($data, [
+                'fonebiz'=>'required|array:payee,sms,notification,slot',
+                'fonebiz.payee'=>['nullable','string','regex:/\A[A-Za-z0-9_-]{1,48}\z/'],
+                'fonebiz.sms'=>['nullable','string','regex:/\A[+A-Za-z0-9_. -]{1,64}\z/'],
+                'fonebiz.notification'=>['nullable','string','max:160','regex:/\A[a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)+\z/'],
+                'fonebiz.slot'=>'nullable|integer|in:0,1',
+            ])['fonebiz'];
+            $binding = array_map(static fn ($v)=>trim((string)$v), $binding);
+            $old = $profile['fonebiz'] ?? null;
+            if (empty($binding['sms']) && empty($binding['notification'])) {
+                abort_unless(empty($binding['payee']),422,'请填写短信来源或应用包名');
+                unset($profile['fonebiz']);
+            } else {
+                abort_if(empty($binding['payee']) || (!empty($binding['sms']) && !in_array($binding['slot'] ?? '', ['0','1'],true)),422,'请确认收款人编号和短信卡槽');
+                $binding['slot'] = empty($binding['sms']) ? -1 : (int)$binding['slot'];
+                $profile['fonebiz'] = $binding;
+            }
+            if ($old != ($profile['fonebiz'] ?? null)) {
+                $changes = ['revision'=>$device->revision+1,'accepted'=>0];
+            }
+        }
+        return $changes + ['name' => trim($a['name']), 'device_profile' => self::encode($profile)];
     }
 
     public static function number(array $slot): string

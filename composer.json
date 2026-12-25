@@ -28,7 +28,7 @@
     "scripts": {
         "test": [
             "@php tests/run.php",
-            "@php vendor/bin/phpunit --do-not-cache-result tests/ForwardRulesTest.php"
+            "@php vendor/bin/phpunit --do-not-cache-result tests"
         ]
     },
     "require-dev": {

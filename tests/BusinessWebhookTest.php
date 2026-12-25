@@ -1,0 +1,105 @@
+<?php
+namespace Chencongbao\SmsForwarderService\Tests;
+
+use Chencongbao\SmsForwarderService\{Dashboard,DeviceProfile,Events\FoneBizReceiptReceived,Install};
+use Illuminate\Support\Facades\{DB,Crypt};
+use Illuminate\Support\Str;
+use PHPUnit\Framework\TestCase;
+
+final class BusinessWebhookTest extends TestCase
+{
+    private string $id;
+    private string $key;
+    private array $data;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        require __DIR__.'/bootstrap.php';
+        require_once __DIR__.'/secure-client.php';
+        $this->assertSame(':memory:',DB::connection()->getDatabaseName());
+        foreach (glob(__DIR__.'/../database/migrations/*.php') as $file) (require $file)->up();
+        DB::table('sfs_settings')->update(['url'=>'https://fixture.invalid']);
+        $this->key=bin2hex(random_bytes(32));
+        $this->id=(string) Str::uuid();
+        DB::table('sfs_devices')->insert(['id'=>$this->id,'name'=>'test','status'=>'active','approval'=>'approved',
+            'enabled'=>true,'installation_hash'=>hash('sha256','fixture'),'secret'=>Crypt::encryptString('v2:'.$this->key)]);
+        $this->bind('shop');
+        $this->data=['type'=>'sms','source'=>'KBL','slot'=>1,'message_id'=>(string) Str::uuid(),'revision'=>2,
+            'received_at'=>time(),'business'=>'fonebiz','fields'=>['event'=>'transaction_success','amount'=>'100.12',
+            'currency'=>'NPR','time'=>'2026-12-25 12:30:59','rrn'=>'abc123456']];
+    }
+
+    private function bind(string $payee): void
+    {
+        $d=DB::table('sfs_devices')->first();
+        Dashboard::change('devices',['id'=>$this->id,'action'=>'edit','stamp'=>DeviceProfile::stamp($d),
+            'name'=>'test','slots'=>[['manual'=>''],['manual'=>'']],
+            'fonebiz'=>['sms'=>'KBL','slot'=>'1','notification'=>'test.wallet','payee'=>$payee]],'admin:1');
+    }
+
+    private function post(string $op,array $data,?string $nonce=null,bool $bad=false)
+    {
+        return \secureTestRequest($this->id,$this->key,'https://fixture.invalid',$op,$data,$nonce,$bad);
+    }
+
+    private function sync(): array
+    {
+        $reply=$this->post('heartbeat',['accepted'=>2,'managed_version'=>7]);
+        $this->assertSame(200,$reply->status());
+        return $reply->getData(true);
+    }
+
+    public function test_encrypted_receipt_and_duplicate_across_sources(): void
+    {
+        $cfg=$this->sync();
+        $this->assertTrue($cfg['enabled']);
+        $this->assertCount(2,$cfg['rules']);
+        $this->assertArrayNotHasKey('channels',$cfg['policy']);
+        $this->assertArrayNotHasKey('channel_settings',$cfg);
+        $events=[];
+        app('events')->listen(FoneBizReceiptReceived::class,function($event)use(&$events){$events[]=$event;});
+        $this->assertSame('received',$this->post('webhook',$this->data)->getData(true)['delivery']);
+        $notification=['type'=>'notification','source'=>'test.wallet','slot'=>-1,'message_id'=>(string)Str::uuid()]+$this->data;
+        $this->assertSame('duplicate',$this->post('webhook',$notification)->getData(true)['delivery']);
+        $notification['fields']['amount']='5.00';
+        $this->assertSame(409,$this->post('webhook',$notification)->status());
+        $this->assertCount(1,$events);
+        $this->assertSame('shop',$events[0]->receipt['payee']);
+        $this->assertSame(1,DB::table('sfs_messages')->count());
+        $stored=DB::table('sfs_messages')->value('payload');
+        $this->assertStringNotContainsString('abc123456',$stored);
+        $this->assertSame('abc123456',json_decode(Crypt::decryptString($stored),true)['fields']['rrn']);
+    }
+
+    public function test_rejects_tampering_replay_disabled_and_unaccepted(): void
+    {
+        $this->assertSame(403,$this->post('webhook',$this->data)->status());
+        $this->sync();
+        $this->assertSame(401,$this->post('webhook',$this->data,null,true)->status());
+        $nonce=(string)Str::uuid();
+        $this->assertSame(200,$this->post('pulse',[],$nonce)->status());
+        $this->assertSame(409,$this->post('webhook',$this->data,$nonce)->status());
+        foreach ([['slot'=>0],['source'=>'other'],['revision'=>1]] as $bad)
+            $this->assertSame(403,$this->post('webhook',$bad+$this->data)->status());
+        foreach ([['content'=>'private'],['business'=>'other'],['fields'=>['raw'=>'private']+$this->data['fields']],
+            ['fields'=>['amount'=>'0.00']+$this->data['fields']]] as $bad)
+            $this->assertSame(422,$this->post('webhook',$bad+$this->data)->status());
+        $this->bind('shop2');
+        $this->assertSame(403,$this->post('webhook',$this->data)->status());
+        DB::table('sfs_devices')->update(['approval'=>'disabled']);
+        $this->assertSame(403,$this->post('webhook',$this->data)->status());
+        $this->assertTrue($this->sync()['updates']);
+        $this->assertSame(0,DB::table('sfs_messages')->count());
+    }
+
+    public function test_old_clients_and_menus(): void
+    {
+        $legacy=$this->post('heartbeat',['accepted'=>2,'managed_version'=>6])->getData(true);
+        $this->assertFalse($legacy['enabled']);
+        $this->assertTrue($legacy['upgrade_required']);
+        $this->assertTrue($legacy['updates']);
+        $this->assertSame([],$legacy['rules']);
+        foreach (['rules','channels'] as $page) $this->assertArrayNotHasKey($page,Install::PAGES);
+        $this->assertNotSame(200,$this->post('message',$this->data)->status());
+    }
+}

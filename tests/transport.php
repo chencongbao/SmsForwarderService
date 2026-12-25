@@ -49,7 +49,7 @@ use Illuminate\Support\Str;
     check($send('heartbeat',$nonce)['approval']==='pending','encrypted heartbeat and reply');
     check($send('heartbeat',$nonce)===409,'duplicate request rejected');
     check($send('heartbeat',(string)Str::uuid(),'1')===426,'no protocol downgrade');
-    check($send('message',(string)Str::uuid())===403,'unapproved device blocked');
+    check($send('webhook',(string)Str::uuid())===403,'unapproved device blocked');
     config(['admin-base.brand_logo'=>'系统 B']);
     check($send('heartbeat',(string)Str::uuid())['ADMIN_LOGO']==='系统 B','pending device sees new brand');
     DB::table('sfs_devices')->where('id',$device)->update(['approval'=>'approved']);

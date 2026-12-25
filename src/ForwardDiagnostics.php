@@ -9,10 +9,10 @@ final class ForwardDiagnostics
 {
     public const RESULTS = [
         'queued'=>'已加入发送队列', 'offline'=>'网络不可用，已排队',
-        'unmatched'=>'未匹配转发规则', 'duplicate'=>'重复消息已过滤',
+        'unmatched'=>'未识别为业务事件', 'duplicate'=>'重复消息已过滤',
         'local'=>'仅本机记录', 'handoff'=>'等待手机确认',
         'sent'=>'转发成功', 'archived'=>'仅归档', 'received'=>'服务端已接收',
-        'failed'=>'发送通道返回失败', 'network'=>'请求超时或网络异常',
+        'failed'=>'业务上报失败', 'network'=>'请求超时或网络异常',
         'rejected'=>'服务端拒绝请求', 'server'=>'服务端异常或限流',
         'cancelled'=>'权限或转发配置变化，已停止发送', 'error'=>'手机端处理异常',
     ];

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 final class DeviceStatus
 {
     private const STATES = [
-        'off'=>'已关闭', 'no_rule'=>'无启用规则', 'pending'=>'待手机确认',
+        'off'=>'已关闭', 'no_rule'=>'未绑定业务来源', 'pending'=>'待手机确认',
         'denied'=>'未授权', 'disconnected'=>'监听未连接', 'ready'=>'已就绪',
     ];
 
@@ -50,7 +50,7 @@ final class DeviceStatus
                 '通知监听'=>$data['connected'] ? '已连接' : '未连接',
                 '短信转发'=>self::STATES[$data['sms_state']],
                 '应用通知转发'=>self::STATES[$data['app_state']],
-                '手机规则版本'=>'v'.$data['revision'].($data['accepted'] && $data['accepted']===$data['revision'] ? ' · 已确认' : ' · 未确认'),
+                '手机配置版本'=>'v'.$data['revision'].($data['accepted'] && $data['accepted']===$data['revision'] ? ' · 已确认' : ' · 未确认'),
                 '待发送'=>$data['queue'].' 条',
             ];
         }
