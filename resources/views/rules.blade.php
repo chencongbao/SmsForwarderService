@@ -82,8 +82,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 #sf-dialog input[role=switch]:after{content:"";position:absolute;left:2px;top:2px;width:20px;height:20px;border-radius:50%;background:#f4f4f4}
 #sf-dialog input[role=switch]:checked{background:#d6efff}
 #sf-dialog input[role=switch]:checked:after{transform:translateX(20px);background:#269edf}
-#sf-dialog #sf-selected:not(:empty),#sf-dialog #sf-logic{margin-top:10px}
-#sf-dialog #sf-dest{flex:1}
+#sf-dialog #sf-dest,#sf-dialog .sf-destination>.select2-container{flex:1;min-width:0}
 #sf-dialog #sf-result{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
 #sf-dialog footer{display:flex;flex:none;gap:10px;padding:4px 14px 14px}
 #sf-dialog footer button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;height:38px;border:0;border-radius:5px;background:#788994;color:white;font-size:16px}
@@ -180,21 +179,16 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <div class="alert alert-danger sf-form-error" hidden role="alert"></div>
 <label class="sf-inline">规则别名<input name="name" class="form-control" maxlength="64" placeholder="可选，例：快递验证码转发到钉钉"></label>
 <div @if($type==='call') hidden @endif>
-<div class="sf-flex"><strong>发送通道</strong>
-<input id="sf-search" type="search" class="form-control" style="flex:1" placeholder="下拉选择，关键字模糊匹配" aria-label="搜索发送通道"></div>
-<div class="sf-flex"><select class="form-control" id="sf-dest" aria-label="选择通道">
+<div class="sf-flex sf-destination">
+<label for="sf-dest"><strong>发送通道</strong></label>
+<select class="form-control" id="sf-dest">
+<option value="">请选择发送通道</option>
 @foreach($choices as $key=>$label)
 <option value="{{ $key }}">{{ $label }}</option>
 @endforeach
 </select>
-<button type="button" class="btn btn-outline-primary" data-act="addChannel">加入</button>
-<div id="sf-selected" class="sf-flex"></div>
 </div>
-<div id="sf-logic" class="sf-radio" hidden><strong>执行逻辑</strong>
-@foreach(['all'=>'全部执行','failure'=>'失败即止','success'=>'成功即止'] as $key=>$label)
-<label><input type="radio" name="logic" value="{{ $key }}" @checked($key==='all')>{{ $label }}</label>
-@endforeach
-</div>
+<div id="sf-old-channels" class="sf-note" hidden>原规则有多个通道，请选择一个。保存后仅保留所选通道。</div>
 </div>
 @if($type==='notification')
 <input type="hidden" name="slot" value="-1">
@@ -255,10 +249,10 @@ const dialog=find('#sf-dialog');
 if(dialog)dialog.oncancel=e=>{if(pending)e.preventDefault()};
 if(dialog)dialog.onclose=()=>{if(!dialog.open){form.reset();find('.sf-form-error').hidden=true}};
 const optionFields=@json($optionFields);
-const rows=@json($rows),isChannel=@json($isChannel),choices=@json($choices);
+const rows=@json($rows),isChannel=@json($isChannel);
 const fields=@json($schema::FIELDS[$type]),ops=@json($schema::OPS);
 const base={revision:@json($policy['global_revision']),type:@json($type)};
-let editId=null, selected=[],pending=false;
+let editId=null,pending=false;
 const picker=find('#sf-picker');
 function showStatus(status){
  const visible=status==='disabled'?'disabled':'enabled';
@@ -307,10 +301,15 @@ function addLine(c={}){
  const del=document.createElement('button');del.type='button';del.className='btn btn-light';del.textContent='移除';del.onclick=()=>div.remove();
  div.append(options(fields,c.field),options(ops,c.op),input,del);lines.append(div)
 }
-function renderChannels(){
- find('#sf-logic').hidden=selected.length<2;
- const dest=find('#sf-selected');dest.replaceChildren();
- selected.forEach((id,i)=>{const b=document.createElement('button');b.type='button';b.className='btn btn-sm btn-light';b.textContent=(i+1)+' · '+choices[id]+' ×';b.onclick=()=>{selected.splice(i,1);renderChannels()};dest.append(b)})
+function setDestination(channels){
+ const dest=find('#sf-dest');
+ find('#sf-old-channels').hidden=channels.length<2;
+ dest.value=base.type==='call'?'local':(channels.length===1?channels[0]:'');
+ const jq=window.jQuery;
+ if(base.type==='call'||!jq?.fn?.select2)return;
+ const select=jq(dest);
+ if(!select.data('select2'))select.select2({dropdownParent:jq(dialog),width:'100%',placeholder:'请选择发送通道'});
+ select.trigger('change.select2');
 }
 function refresh(){
  const key=field('match_field').value,multi=key==='multi',lines=find('#sf-lines');
@@ -340,22 +339,23 @@ function edit(row={}){
  error('');find('.sf-form-error').hidden=true;form.reset();editId=row.id||null;form.querySelectorAll('details').forEach(d=>d.open=false);
  find('#sf-subtitle').textContent=editId?'编辑转发规则':'添加转发规则';
  find('#sf-sample').hidden=true;
- for(const k of ['name','provider','target','agent','slot','logic','mode','template','pattern','replacement'])if(field(k)&&row[k]!=null)field(k).value=row[k];
+ for(const k of ['name','provider','target','agent','slot','mode','template','pattern','replacement'])if(field(k)&&row[k]!=null)field(k).value=row[k];
  field('enabled').checked=row.enabled!==false;
  if(!isChannel){
   const conditions=row.conditions||[];
   field('match_field').value=!conditions.length?'all':conditions.length===1?conditions[0].field:'multi';
   field('mode').value=row.mode==='or'?'or':'and';
   find('#sf-result').textContent='';find('#sf-lines').replaceChildren();(row.conditions||[]).forEach(addLine);
-  find('#sf-search').dispatchEvent(new Event('input'));selected=[...(row.channels||(base.type==='call'?['local']:[]))];renderChannels();
+  setDestination(row.channels||[]);
   field('use_template').checked=!!row.template;field('use_replace').checked=!!row.pattern;
  }
  refresh();dialog.showModal();find('.sf-body').scrollTop=0;field('name').focus()
 }
 function save(test){
  const d=Object.fromEntries(new FormData(form));d.id=editId;d.enabled=field('enabled').checked;
- if(!selected.length)return error('请选择发送通道并点击加入');
- d.channels=selected;d.use_template=field('use_template').checked;d.use_replace=field('use_replace').checked;
+ const channel=find('#sf-dest').value;
+ if(!channel)return error('请选择发送通道');
+ d.channels=[channel];d.logic='all';d.use_template=field('use_template').checked;d.use_replace=field('use_replace').checked;
  const key=d.match_field;delete d.match_field;delete d.single_op;
  if(key!=='multi')d.mode=key==='all'?'all':'and';
  d.conditions=d.mode==='all'?[]:Array.from(find('#sf-lines').children,row=>{const [a,b,c]=row.children;return {field:a.value,op:b.value,value:c.value}});
@@ -364,11 +364,6 @@ function save(test){
  for(const key of ['uid','source','content','title','call_type','sample_slot','time'])delete d[key];
  return post(test?'test':'save',d)
 }
-if(!isChannel)find('#sf-search').oninput=e=>{
- const dest=find('#sf-dest'),term=e.target.value.toLowerCase();
- for(const o of dest.options)o.hidden=!o.text.toLowerCase().includes(term);
- dest.selectedIndex=Array.from(dest.options).findIndex(o=>!o.hidden);
-};
 if(form)form.onsubmit=e=>{e.preventDefault();save(false)};
 if(form)form.onchange=e=>{
  if(e.target.name==='single_op')find('#sf-lines').firstElementChild.children[1].value=e.target.value;
@@ -391,7 +386,6 @@ root.addEventListener('click',e=>{
    panel.scrollIntoView({block:'nearest'});field('source').focus();return
   }
   case 'test':return save(true);
-  case 'addChannel':{const id=find('#sf-dest').value;if(id&&!selected.includes(id)){if(id==='local'||selected.includes('local'))selected=[];selected.push(id);renderChannels()}return}
   case 'reset':if(confirm('移除本类所有规则并恢复原有策略？'))post(act,{});return;
   case 'delete':if(!confirm('确定删除此项？'))return;
  }
