@@ -56,6 +56,7 @@ final class PhoneChannel
         if (isset($old['sealed']) && $old['provider'] === $a['provider']) {
             $private = json_decode(Crypt::decryptString($old['sealed']),true,32,JSON_THROW_ON_ERROR);
         }
+        $priorPrivate = $private;
         $fail = static fn ($error) => throw ValidationException::withMessages(['protected_fields'=>$error]);
         foreach ($a['clear_fields'] ?? [] as $key) {
             if (!in_array($key,$allowed,true)) $fail('无法清空该字段');
@@ -97,7 +98,11 @@ final class PhoneChannel
             'sealed'=>Crypt::encryptString(json_encode($private, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)),
             'configured'=>array_keys($private),
         ] : [];
-        return ['settings_version'=>(string) \Illuminate\Support\Str::uuid(),'provider'=>$a['provider'],'name'=>$name,'enabled'=>(bool)$a['enabled'],
+        // Display-only edits must not rotate the recipient identity.
+        $unchanged = !empty($old['settings_version']) && $old['provider']===$a['provider']
+            && ($old['defaults'] ?? [])===$defaults && $priorPrivate===$private;
+        $version = $unchanged ? $old['settings_version'] : (string) \Illuminate\Support\Str::uuid();
+        return ['settings_version'=>$version,'provider'=>$a['provider'],'name'=>$name,'enabled'=>(bool)$a['enabled'],
             'target'=>'手机确认后执行','execution'=>'phone','defaults'=>$defaults,'options'=>[]] + $sealed;
     }
 

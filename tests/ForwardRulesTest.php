@@ -285,6 +285,10 @@ class ForwardRulesTest extends TestCase
         $this->assertStringNotContainsString('sample-only', json_encode($saved));
         $again = ForwardChannel::parse(['protected_fields'=>[]]+$input,$saved);
         $this->assertSame($private,json_decode(Crypt::decryptString($again['sealed']),true));
+        $renamed = ForwardChannel::parse(['name'=>'New label','protected_fields'=>[]]+$input,$saved);
+        $this->assertSame($saved['settings_version'],$renamed['settings_version']);
+        $changed = ForwardChannel::parse(['protected_fields'=>['webServer'=>'https://other.invalid/new']]+$input,$renamed);
+        $this->assertNotSame($renamed['settings_version'],$changed['settings_version']);
         $this->assertArrayNotHasKey('sealed',ForwardChannel::summaries(['channels'=>[$again]])[0]);
         foreach ([['clear_fields'=>['webServer']], ['defaults'=>['device_signature'=>false]], ['defaults'=>['method'=>0]],
             ['protected_fields'=>['webServer'=>'https://demo.invalid','Secret'=>'old']],
