@@ -33,7 +33,7 @@ class ForwardRulesTest extends TestCase
         DB::table('sfs_settings')->update(['url' => 'https://fixture.invalid']);
         $this->id = (string) Str::uuid();
         $this->key = bin2hex(random_bytes(32));
-        DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '测试机', 'approval'=>'approved', 'enabled' => 1, 'status' => 'active', 'secret' => Crypt::encryptString($this->key)]);
+        DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '测试机', 'approval'=>'approved', 'enabled' => 1, 'status' => 'active', 'secret' => Crypt::encryptString('v2:'.$this->key)]);
     }
 
     public function test_device_overview_separates_devices_and_types(): void
@@ -273,15 +273,8 @@ class ForwardRulesTest extends TestCase
 
     private function api(string $op, array $data)
     {
-        $body = json_encode($data);
-        $ts = (string) time();
-        $nonce = (string) Str::uuid();
-        $path = '/api/sms-forwarder/v1/'.$op;
-        $mac = hash_hmac('sha256', implode("\n", ['POST', $path, $this->id, $ts, $nonce, hash('sha256', $body)]), $this->key);
-        $r = Request::create('https://fixture.invalid'.$path, 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json',
-            'HTTP_X_DEVICE' => $this->id, 'HTTP_X_TIME' => $ts, 'HTTP_X_NONCE' => $nonce, 'HTTP_X_SIGNATURE' => $mac], $body);
-
-        return (new Api)->signed($r, $op);
+        require_once __DIR__.'/secure-client.php';
+        return \secureTestRequest($this->id,$this->key,'https://fixture.invalid',$op,$data);
     }
 
     public function test_global_channel_secrets_are_write_only(): void
@@ -310,7 +303,7 @@ class ForwardRulesTest extends TestCase
             public function lockName(int $id): ?string { return 'fixture'; }
             public function active(int $id): bool { return $id === 42; }
         });
-        DB::table('sfs_devices')->where('id',$this->id)->update(['owner_id'=>42,'installation_hash'=>hash('sha256','fixture')]);
+        DB::table('sfs_devices')->where('id',$this->id)->update(['installation_hash'=>hash('sha256','fixture')]);
         $cfg=$this->api('heartbeat',$input)->getData(true);
         $id=$cfg['policy']['channels'][0]['id'];
         $this->assertSame($private,$cfg['channel_settings'][$id]);
@@ -660,7 +653,7 @@ class ForwardRulesTest extends TestCase
         RuleManager::save(['revision' => 2, 'action' => 'sources', 'sources' => 'SHOP'] + $a, 1);
         RuleManager::save(['revision' => 3] + $a, 1);
         RuleManager::save(['revision' => 4, 'type' => 'notification', 'mode' => 'all'] + $a, 1);
-        DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '新手机', 'approval'=>'approved','enabled' => false, 'status' => 'active', 'secret' => Crypt::encryptString($this->key)]);
+        DB::table('sfs_devices')->insert(['id' => $this->id, 'name' => '新手机', 'approval'=>'approved','enabled' => false, 'status' => 'active', 'secret' => Crypt::encryptString('v2:'.$this->key)]);
         $sync = $this->api('heartbeat', ['accepted' => 0, 'managed_version' => 2])->getData(true);
         $this->assertFalse($sync['enabled']);
         $this->assertSame(5, $sync['policy']['global_revision']);

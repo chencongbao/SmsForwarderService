@@ -11,14 +11,14 @@
         const form = button.form;
         const action = button.value;
         const hint = {
-            delete_device:'将立即撤销登录，清除设备配置、SIM 信息和应用列表。历史日志保留，重新登录需再次审批。',
+            delete_device:'将立即断开设备，清除设备配置、SIM 信息和应用列表。历史日志保留，重新连接需再次审批。',
             authorize:'将启用转发，允许该设备获取全局通道凭据。',
             disable:'将停止该设备的配置同步和消息上报。'
         }[action];
         if (!hint) return;
         button.closest('.sf-more')?.hidePopover();
         const message = document.createElement('div');
-        for (const line of ['设备：'+form.dataset.device, '所属金主：'+form.dataset.owner, hint]) {
+        for (const line of ['设备：'+form.dataset.device, '设备标识：'+form.dataset.code, hint]) {
             const row = document.createElement('div');
             row.textContent = line;
             message.append(row);

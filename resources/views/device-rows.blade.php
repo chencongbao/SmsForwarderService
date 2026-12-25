@@ -2,9 +2,8 @@
 @php($detail = $url(['device'=>$item->id]))
 @php($profile = \Chencongbao\SmsForwarderService\DeviceProfile::read($item))
 <tr data-device-id="{{ $item->id }}"><td><a href="{{ $detail }}">{{ $item->name }}</a>@if(!empty($profile['model']) && !str_contains($item->name,$profile['model']))<br><small>{{ $profile['model'] }}</small>@endif</td>
-<td>{{ $item->owner_name ?: (isset($item->bound_owner) ? '金主 #'.$item->bound_owner : '未绑定') }}
-@if($item->owner_name && isset($item->bound_owner))<br><small>#{{ $item->bound_owner }}</small>@endif
-</td>
+@php($code = strtoupper(substr($item->fingerprint ?? '',0,16)) ?: '—')
+<td><code>{{ $code }}</code></td>
 @php($presence = \Chencongbao\SmsForwarderService\Presence::label($item))
 <td><span data-state="{{ $presence }}">{{ $presence }}</span></td>
 <td style="white-space:nowrap">
@@ -26,7 +25,7 @@
 <td>{{ \Chencongbao\SmsForwarderService\Versions::label($item->version) }}</td><td data-last>{{ $item->last_seen ?: '等待同步' }}</td>
 <td><div class="sf-actions-row">
 @if($item->status==='active' && $approval==='pending')
-<form method="post" action="{{ $url([]) }}" data-device="{{ $item->name }}" data-owner="{{ $item->owner_name ?: ($item->bound_owner ?? '未绑定') }}">
+<form method="post" action="{{ $url([]) }}" data-device="{{ $item->name }}" data-code="{{ $code }}">
 @csrf
 <input type="hidden" name="id" value="{{ $item->id }}"><input type="hidden" name="stamp" value="{{ $item->revision }}">
 <button type="button" class="sf-detail" name="action" value="authorize">同意授权</button>
@@ -38,7 +37,7 @@
 <div popover id="sf-more-{{ $item->id }}" class="sf-more">
 @if($item->status==='active' && $approval==='pending')<a class="sf-detail" href="{{ $detail }}">查看日志</a>@endif
 <button type="button" class="sf-detail" aria-haspopup="dialog" data-status-button data-edit-url="{{ $url(['runtime'=>$item->id]) }}">设备状态</button>@if($item->status==='active')<button type="button" class="sf-detail" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑设备</button><button type="button" class="sf-detail" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif
-<form method="post" action="{{ $url([]) }}" data-device="{{ $item->name }}" data-owner="{{ $item->owner_name ?: ($item->bound_owner ?? '未绑定') }}">
+<form method="post" action="{{ $url([]) }}" data-device="{{ $item->name }}" data-code="{{ $code }}">
 @csrf
 <input type="hidden" name="id" value="{{ $item->id }}"><input type="hidden" name="stamp" value="{{ $item->revision }}">
 @if($item->status==='active')

@@ -16,12 +16,8 @@ final class DeviceOverview
         $id = $request->query('device');
         abort_if($snapshot && ($id !== null || $request->has('edit')), 400);
         $device = null;
-        $devices = DB::table('sfs_devices')->select('id', 'approval', 'revision', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version', 'device_profile', 'owner_name');
+        $devices = DB::table('sfs_devices')->select('id', 'approval', 'revision', 'name', 'status', 'online', 'last_seen', 'battery', 'network', 'version', 'device_profile', 'fingerprint');
         $devices->selectRaw('CASE WHEN secret IS NULL AND installation_hash IS NOT NULL THEN 1 ELSE 0 END AS signed_out');
-        $ownerColumn = config('sms-forwarder.owner_column');
-        if ($ownerColumn) {
-            $devices->addSelect($ownerColumn.' as bound_owner');
-        }
         if ($request->has('edit')) {
             $edit = $request->query('edit');
             abort_unless(is_string($edit) && Str::isUuid($edit), 404);

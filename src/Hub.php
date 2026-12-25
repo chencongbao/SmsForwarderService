@@ -29,11 +29,6 @@ class Hub
         return rtrim(DB::table('sfs_settings')->where('id', 1)->value('url') ?: config('sms-forwarder.url') ?? '', '/');
     }
 
-    public static function code(string $id, string $key): string
-    {
-        return strtoupper(substr(hash_hmac('sha256', 'pair:'.$id, $key), 0, 8));
-    }
-
     public static function notify(object $event): void
     {
         try {
@@ -51,50 +46,29 @@ class Hub
         return $v->validated();
     }
 
-    public static function register(array $data): array
-    {
-        $a = self::validate($data, ['id' => 'required|uuid', 'secret' => 'required|string|regex:/^[0-9a-f]{64}$/D', 'name' => 'required|string|max:80', 'token' => 'nullable|string|size:64']);
-
-        return DB::transaction(function () use ($a) {
-            $id = $a['id'];
-            $old = DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first();
-            if ($old) {
-                abort_if(! $old->secret || ! hash_equals(Crypt::decryptString($old->secret), $a['secret']), 409);
-
-                return ['status' => $old->status];
-            }
-            $token = $a['token'] ?? null;
-            if ($token) {
-                abort_unless(DB::table('sfs_tokens')->where('digest', hash('sha256', $token))->where('expires_at', '>', now())->delete(), 403);
-            } else {
-                abort_unless(DB::table('sfs_settings')->where('id', 1)->value('registration'), 403);
-            }
-            $status = $token ? 'active' : 'pending';
-            DB::table('sfs_devices')->insert(['id' => $id, 'name' => $a['name'], 'secret' => Crypt::encryptString($a['secret']), 'status' => $status, 'created_at' => now(), 'updated_at' => now()]);
-            self::audit('register.'.$status, $id);
-
-            return ['status' => $status];
-        }, 3);
-    }
-
     public static function signed(string $op, string $body, string $id, string $timestamp, string $nonce, string $signature): array
     {
         abort_unless(in_array($op, ['heartbeat', 'message', 'pulse', 'logout', 'apps', 'diagnostics', 'runtime', 'runlog', 'update'], true) && Str::isUuid($id) && Str::isUuid($nonce) && ctype_digit($timestamp) && abs(time() - (int) $timestamp) <= 300, 401);
-        $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature) {
+        $root = null;
+        $aad = implode("\n", ['POST', '/api/sms-forwarder/v1/'.$op, $id, $timestamp, $nonce]);
+        $outcome = DB::transaction(function () use ($op, $body, $id, $timestamp, $nonce, $signature, $aad, &$root) {
             $d = DB::table('sfs_devices')->where('id', $id)->lockForUpdate()->first();
             abort_if($d && $d->status === 'deleted', 410);
             abort_unless($d && $d->secret, 401);
-            $canonical = implode("\n", ['POST', '/api/sms-forwarder/v1/'.$op, $id, $timestamp, $nonce, hash('sha256', $body)]);
-            abort_unless(hash_equals(hash_hmac('sha256', $canonical, Crypt::decryptString($d->secret)), $signature), 401);
+            $secret = Crypt::decryptString($d->secret);
+            abort_unless(str_starts_with($secret,'v2:'),401);
+            $canonical = $aad."\n".hash('sha256',$body);
+            $root = hex2bin(substr($secret,3));
+            $secret = DeviceTransport::key($root,'signature');
+            abort_unless(hash_equals(hash_hmac('sha256',$canonical,$secret),$signature),401);
+            $envelope = json_decode($body,true);
+            abort_unless(is_array($envelope),422);
+            $body = DeviceTransport::open($root,$envelope,$aad);
+            abort_if(strlen($body)>($op==='apps' ? 1048576 : 65536),413);
             abort_unless(DB::table('sfs_nonces')->insertOrIgnore(['device_id' => $id, 'nonce' => $nonce, 'created_at' => now()]), 409);
-            if ($d->status === 'pending' && $op === 'heartbeat') {
-                return [['status' => 'pending'], null];
-            }
             abort_unless($d->status === 'active', 403);
             $column = config('sms-forwarder.owner_column');
-            if ($column !== null && isset($d->{$column})) {
-                abort_unless(app()->bound(DeviceOwner::class) && app(DeviceOwner::class)->active((int) $d->{$column}), 401);
-            }
+            abort_if($column && isset($d->{$column}),401);
             $data = json_decode($body, true);
             abort_unless(is_array($data), 422);
             if ($op === 'logout') {
@@ -151,7 +125,7 @@ class Hub
                 $config = Forwarding::heartbeat($d, $data, $policy, $rules);
                 $a += DeviceProfile::sync($d, $data);
                 $config['config_stamp'] = self::configStamp($d, $policy, $enhanced);
-                if (($data['channel_settings'] ?? false) === true && $column && isset($d->{$column}) && $d->installation_hash) {
+                if (($data['channel_settings'] ?? false) === true && $d->installation_hash) {
                     $config['channel_settings'] = PhoneChannel::forBoundPhone($policy['channels'] ?? []);
                 }
                 $config['approval'] = 'approved';
@@ -205,6 +179,6 @@ class Hub
             }
         }
 
-        return $result;
+        return DeviceTransport::seal($root,$result,$aad);
     }
 }

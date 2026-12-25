@@ -89,7 +89,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 <div data-alerts data-url="{{ $url(['list_refresh'=>1,'page'=>$rows->currentPage()]) }}">@include('sfs::presence-alerts')</div>
 </details>
 <div class="table-responsive sf-list"><table class="table table-hover">
-<thead><tr><th>设备</th><th>所属金主</th><th>在线状态</th><th>转发授权</th><th>电量</th><th>网络</th><th>版本</th><th>最后心跳</th><th>操作</th></tr></thead>
+<thead><tr><th>设备</th><th>设备标识</th><th>在线状态</th><th>转发授权</th><th>电量</th><th>网络</th><th>版本</th><th>最后心跳</th><th>操作</th></tr></thead>
 <tbody>
 @include('sfs::device-rows')
 </tbody></table></div>

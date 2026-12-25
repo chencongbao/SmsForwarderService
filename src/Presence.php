@@ -15,7 +15,7 @@ final class Presence
         if ($device->status !== 'active') {
             return $device->status === 'pending' ? '待确认' : '已撤销';
         }
-        if (!empty($device->signed_out)) return '已退出';
+        if (!empty($device->signed_out)) return '已断开';
         if (!$device->online || !$device->last_seen) return '离线';
         $age = now()->timestamp - strtotime($device->last_seen);
         return $age >= self::OFFLINE ? '离线' : ($age >= self::WARNING ? '异常' : '在线');
