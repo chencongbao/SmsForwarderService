@@ -9,8 +9,13 @@
     $isChannel=$page==='channels';
     $channelForms=$isChannel ? \Chencongbao\SmsForwarderService\ChannelForms::definitions() : [];
     $rows=$isChannel?$channels:($policy['forward'][$type]??[]);
-    $choices=$type==='call'?['local'=>'本机日志']:$schema::CHANNELS;
-    if ($type!=='call') foreach ($channels as $c) $choices[$c['id']]=$c['name'].($c['enabled']?'':'（已停用）');
+    $choices=[];
+    $nameCounts=array_count_values(array_column($channels,'name'));
+    foreach ($channels as $c) {
+        $suffix=$nameCounts[$c['name']]>1 ? ' · '.$c['label'].' #'.substr($c['id'],-6) : '';
+        $choices[$c['id']]=$c['name'].$suffix.($c['enabled']?'':'（已停用）');
+    }
+    $ruleLabels=$choices+$schema::CHANNELS;
     $link=fn($p,$t)=>admin_url("sms-forwarder/$p?iframe_tab_child=1&type=$t");
     $returnUrl=$link($page,$type);
 @endphp
@@ -131,7 +136,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 @if($isChannel)
 <div class="sf-note">{{ $row['label'] }} · {{ $row['target'] }}</div>
 @else
-<div class="sf-note">@if($type!=='notification'){{ $row['slot']===-1?'不限卡槽':'SIM-'.($row['slot']+1) }} · @endif{{ ['all'=>'全部','and'=>'全部条件','or'=>'任一条件'][$row['mode']] }} → {{ implode(' → ',array_map(fn($id)=>$choices[$id]??'不可用',$row['channels'])) }}</div>
+<div class="sf-note">@if($type!=='notification'){{ $row['slot']===-1?'不限卡槽':'SIM-'.($row['slot']+1) }} · @endif{{ ['all'=>'全部','and'=>'全部条件','or'=>'任一条件'][$row['mode']] }} → {{ implode(' → ',array_map(fn($id)=>$ruleLabels[$id]??'不可用',$row['channels'])) }}</div>
 @foreach($row['conditions'] as $c)
 <span class="badge badge-light">{{ $schema::FIELDS[$type][$c['field']] }} {{ $schema::OPS[$c['op']] }} {{ $c['value'] }}</span>
 @endforeach
@@ -182,7 +187,7 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 <div class="sf-flex sf-destination">
 <label for="sf-dest"><strong>发送通道</strong></label>
 <select class="form-control" id="sf-dest">
-<option value="">请选择发送通道</option>
+<option value="">{{ $choices ? '请选择发送通道' : '请先添加发送通道' }}</option>
 @foreach($choices as $key=>$label)
 <option value="{{ $key }}">{{ $label }}</option>
 @endforeach
@@ -304,11 +309,11 @@ function addLine(c={}){
 function setDestination(channels){
  const dest=find('#sf-dest');
  find('#sf-old-channels').hidden=channels.length<2;
- dest.value=base.type==='call'?'local':(channels.length===1?channels[0]:'');
+ dest.value=channels.length===1?channels[0]:'';
  const jq=window.jQuery;
  if(base.type==='call'||!jq?.fn?.select2)return;
  const select=jq(dest);
- if(!select.data('select2'))select.select2({dropdownParent:jq(dialog),width:'100%',placeholder:'请选择发送通道'});
+ if(!select.data('select2'))select.select2({dropdownParent:jq(dialog),width:'100%',placeholder:dest.options[0].text});
  select.trigger('change.select2');
 }
 function refresh(){
@@ -353,7 +358,7 @@ function edit(row={}){
 }
 function save(test){
  const d=Object.fromEntries(new FormData(form));d.id=editId;d.enabled=field('enabled').checked;
- const channel=find('#sf-dest').value;
+ const channel=base.type==='call'?'local':find('#sf-dest').value;
  if(!channel)return error('请选择发送通道');
  d.channels=[channel];d.logic='all';d.use_template=field('use_template').checked;d.use_replace=field('use_replace').checked;
  const key=d.match_field;delete d.match_field;delete d.single_op;
