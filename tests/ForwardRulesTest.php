@@ -164,10 +164,10 @@ class ForwardRulesTest extends TestCase
         $policy=RuleManager::read();
         $policy['sources']['notification']=['org.example.user','org.example.old'];
         $html=view('sfs::rules',['policy'=>$policy,'type'=>'notification','page'=>'rules','appOptions'=>$options])->render();
-        $this->assertStringContainsString('name="sources" multiple',$html);
+        $this->assertStringContainsString('class="sf-app-list"',$html);
         $this->assertStringContainsString('A &amp; B · org.example.user',$html);
         $this->assertSame(1,substr_count($html,'value="org.example.user"'));
-        $this->assertStringContainsString('value="org.example.old" selected',$html);
+        $this->assertStringContainsString('value="org.example.old" checked',$html);
         DB::table('sfs_device_apps')->update(['settings'=>json_encode(['sync'=>true,'system_apps'=>true])]);
         $this->assertSame(['org.example.sys'],array_keys($class::notificationOptions($global)));
         DB::table('sfs_devices')->update(['approval'=>'disabled']);
@@ -781,7 +781,7 @@ class ForwardRulesTest extends TestCase
         $before=RuleManager::read();
         foreach (['sms'=>'SHOP','notification'=>'com.example.test'] as $type=>$source) {
             $html=view('sfs::rules',['page'=>'rules','policy'=>$before,'type'=>$type,'sources'=>[$source]])->render();
-            $this->assertStringContainsString($type==='sms' ? '>'.$source.'</textarea>' : 'value="'.$source.'" selected', $html);
+            $this->assertStringContainsString($type==='sms' ? '>'.$source.'</textarea>' : 'value="'.$source.'" checked', $html);
         }
         try {
             RuleManager::save(['revision'=>3,'sources'=>'*'] + $this->sample(),1);

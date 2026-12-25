@@ -87,6 +87,11 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
 #sf-dialog input[role=switch]:after{content:"";position:absolute;left:2px;top:2px;width:20px;height:20px;border-radius:50%;background:#f4f4f4}
 #sf-dialog input[role=switch]:checked{background:#d6efff}
 #sf-dialog input[role=switch]:checked:after{transform:translateX(20px);background:#269edf}
+#sf-dialog .sf-app-list{max-height:190px;overflow:auto;border:1px solid #e2e7ef;border-radius:6px;margin:6px 0}
+#sf-dialog .sf-app-list label{display:flex;align-items:center;gap:10px;padding:9px 10px;margin:0;cursor:pointer;font-weight:400;overflow-wrap:anywhere;border-bottom:1px solid #edf0f5}
+#sf-dialog .sf-app-list label:hover{background:#f5f8ff}
+#sf-dialog .sf-app-list label:has(:checked){background:#edf3ff;color:#3356ad}
+#sf-dialog .sf-app-list input{flex:none;width:16px;height:16px;margin:0;accent-color:#536bd3}
 #sf-dialog #sf-dest,#sf-dialog .sf-destination>.select2-container{flex:1;min-width:0}
 #sf-dialog #sf-result{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
 #sf-dialog footer{display:flex;flex:none;gap:10px;padding:4px 14px 14px}
@@ -195,14 +200,14 @@ body:has(#sf-rules dialog[open]){overflow:hidden}
     $chosenApps=$policy['sources']['notification']??[];
     $appOptions=$appOptions??[];
 @endphp
-<select id="sf-rule-sources" class="form-control" name="sources" multiple>
-@foreach($chosenApps as $pkg)
-<option value="{{ $pkg }}" selected>{{ $appOptions[$pkg]??($pkg.'（不在当前清单）') }}</option>
+<span id="sf-app-count" class="sf-note" aria-live="polite"></span>
+<input type="search" id="sf-rule-sources" class="form-control" placeholder="搜索应用名称或包名" autocomplete="off">
+<div class="sf-app-list" role="group" aria-label="通知来源">
+@foreach(array_fill_keys($chosenApps,null)+$appOptions as $pkg=>$unused)
+<label><input type="checkbox" value="{{ $pkg }}" @checked(in_array($pkg,$chosenApps,true))><span>{{ $appOptions[$pkg]??($pkg.'（不在当前清单）') }}</span></label>
 @endforeach
-@foreach(array_diff_key($appOptions,array_flip($chosenApps)) as $pkg=>$appLabel)
-<option value="{{ $pkg }}">{{ $appLabel }}</option>
-@endforeach
-</select>
+<div class="sf-note" id="sf-no-app" hidden>没有匹配的应用</div>
+</div>
 @if(empty($appOptions))
 <div class="sf-note">暂无可选应用。请在设备管理开启应用列表同步，手机授权并同步后刷新此页。</div>
 @endif
@@ -338,6 +343,28 @@ function addLine(c={}){
  const del=document.createElement('button');del.type='button';del.className='btn btn-light';del.textContent='移除';del.onclick=()=>div.remove();
  div.append(options(fields,c.field),options(ops,c.op),input,del);lines.append(div)
 }
+function selectedPackages(){
+ return Array.from(find('.sf-app-list').querySelectorAll('input:checked'),o=>o.value);
+}
+function refreshAppList(){
+ const term=find('#sf-rule-sources').value.trim().toLowerCase();
+ const list=find('.sf-app-list');
+ let visible=0;
+ for(const row of list.querySelectorAll('label')){
+  row.hidden=!row.textContent.toLowerCase().includes(term);
+  if(!row.hidden)visible++;
+ }
+ list.scrollTop=0;
+ find('#sf-no-app').hidden=!term||visible>0;
+ updateAppCount();
+}
+function updateAppCount(){
+ find('#sf-app-count').textContent='已选 '+selectedPackages().length+' 个';
+}
+if(!isChannel&&base.type==='notification'){
+ find('#sf-rule-sources').oninput=refreshAppList;
+ find('.sf-app-list').onchange=updateAppCount;
+}
 function setDestination(channels){
  const dest=find('#sf-dest');
  find('#sf-old-channels').hidden=channels.length<2;
@@ -391,13 +418,7 @@ function edit(row={}){
    find('#sf-lines').replaceChildren();conditions.forEach(addLine);
   }
   setDestination(row.channels||[]);
-  const jq=window.jQuery;
-  if(base.type==='notification'&&jq?.fn?.select2){
-   const apps=jq(field('sources'));
-   if(!apps.data('select2'))apps.select2({dropdownParent:jq(dialog),width:'100%',multiple:true,
-    closeOnSelect:false,placeholder:'搜索应用名称或包名，可多选',language:{noResults:()=>'未找到已同步的应用'}});
-   apps.trigger('change.select2');
-  }
+  if(base.type==='notification')refreshAppList();
  }
  refresh();dialog.showModal();find('.sf-body').scrollTop=0;field('name').focus()
 }
@@ -407,7 +428,7 @@ function save(test){
   return error('请选择匹配规则');
  }
  const d=Object.fromEntries(new FormData(form));d.id=editId;d.enabled=field('enabled').checked;
- if(base.type==='notification')d.sources=Array.from(field('sources').selectedOptions,o=>o.value).join('\n');
+ if(base.type==='notification')d.sources=selectedPackages().join('\n');
  const channel=base.type==='call'?'local':find('#sf-dest').value;
  if(!channel)return error('请选择发送通道');
  d.channels=[channel];d.logic='all';
@@ -421,7 +442,7 @@ function save(test){
  if(key!=='multi'&&key!=='all')d.conditions=[{...d.conditions[0],field:key}];
  if(test)d.sample={uid:d.uid,source:d.source,content:d.content,title:d.title,call_type:d.call_type,slot:d.sample_slot,time:d.time};
  for(const key of ['uid','source','content','title','call_type','sample_slot','time'])delete d[key];
- if(!test&&field('sources')&&!d.sources.trim()&&!confirm('来源清单为空，所有设备的同类转发都将暂停。确认保存？'))return;
+ if(!test&&base.type!=='call'&&!d.sources.trim()&&!confirm('来源清单为空，所有设备的同类转发都将暂停。确认保存？'))return;
  return post(test?'test':'save',d)
 }
 if(form)form.onsubmit=e=>{e.preventDefault();save(false)};
