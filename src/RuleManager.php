@@ -96,6 +96,10 @@ final class RuleManager
             }
             if ($action === 'general') {
                 $general = GeneralSettings::parse($data);
+                $added = array_diff($general['notification_sources'], $policy['general']['notification_sources'] ?? []);
+                if ($added && array_diff($added, array_keys(DeviceApps::notificationOptions($policy['enhanced'] ?? [])))) {
+                    throw ValidationException::withMessages(['notification_sources'=>'请从已同步的应用列表中勾选，或刷新页面后重试']);
+                }
                 if (array_key_exists('enhanced', $data)) {
                     abort_unless(is_array($data['enhanced']), 422);
                     $enhanced = EnhancedSettings::parse($data['enhanced']);

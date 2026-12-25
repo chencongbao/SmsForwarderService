@@ -23,10 +23,6 @@ class Dashboard
             $a = Hub::validate(request()->query(), ['runtime'=>'required|uuid']);
             return response()->json(['html'=>DeviceStatus::render($a['runtime'])])->header('Cache-Control','private, no-store');
         }
-        if ($page === 'devices' && request()->has('apps') && request()->expectsJson()) {
-            $a = Hub::validate(request()->query(), ['apps'=>'required|uuid']);
-            return response()->json(['html'=>DeviceApps::render($a['apps'])])->header('Cache-Control','private, no-store');
-        }
         if ($page === 'devices' && request()->has('list_refresh') && request()->expectsJson()) {
             Hub::validate(request()->query(), ['page'=>'required|integer|min:1|max:1000000']);
             return response()->json(DeviceOverview::render(request(), true))
@@ -51,7 +47,8 @@ class Dashboard
         }
         if ($page === 'general') {
             $policy = RuleManager::read();
-            $html = view('sfs::'.$page, compact('policy'))->render();
+            $appOptions = DeviceApps::notificationOptions($policy['enhanced'] ?? []);
+            $html = view('sfs::'.$page, compact('policy','appOptions'))->render();
             return response($content->header(Install::PAGES[$page])->body($html)->render())->header('Cache-Control', 'private, no-store');
         }
         return response($this->render($content, $page)->render())->header('Cache-Control', 'private, no-store');
@@ -91,10 +88,6 @@ class Dashboard
                     ->with('sf_version_product',is_string($r->input('product')) ? mb_substr($r->input('product'),0,500) : null);
             }
             return redirect()->route('sfs.show',['page'=>$page])->with('sf_version_saved',true);
-        }
-        if ($page === 'devices' && $r->input('action') === 'apps') {
-            DeviceApps::save($r->all(), (int) Admin::user()->getKey());
-            return response()->json(['saved'=>true]);
         }
         if (in_array($page, ['general', 'enhanced'], true)) {
             abort_if($r->input('type') === 'call', 422, '已停止支持通话规则');

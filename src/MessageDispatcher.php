@@ -22,7 +22,11 @@ final class MessageDispatcher
         $entries = [];
         foreach (self::HANDLERS as $name => $class) {
             foreach (app($class)->subscriptions($profile) as $entry) {
-                if ($policy['general'][$entry['type']] ?? true) {
+                $type = $entry['type'];
+                $allowed = $policy['general'][$type.'_sources'] ?? [];
+                if (!empty($policy['general'][$type]) && is_array($allowed)
+                    && GeneralSettings::validSource($type,$entry['source'])
+                    && in_array($entry['source'],$allowed,true)) {
                     $entries[] = ['business'=>$name] + $entry;
                 }
             }

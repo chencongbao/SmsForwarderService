@@ -18,7 +18,7 @@ class Hub
     private static function configStamp(object $device, array $policy, array $enhanced): string
     {
         return hash('sha256', json_encode([
-            'business-webhook-v1', self::systemName(), $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
+            'business-webhook-v1-global-apps', self::systemName(), $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -112,7 +112,7 @@ class Hub
                     'battery'=>'nullable|integer|between:0,100', 'version'=>'nullable|string|max:64', 'network'=>'nullable|string|max:32',
                 ]);
                 $profile = DeviceProfile::sync($d, array_intersect_key($data,array_flip(['model','cards'])));
-                $scope = DeviceApps::effective($id, RuleManager::read()['enhanced'] ?? []);
+                $scope = RuleManager::read()['enhanced'] ?? [];
                 $online = Presence::touch($d, $basic + $profile + ['accepted'=>0]);
                 return [['status'=>'active', 'approval'=>$approval, 'enabled'=>false, 'revision'=>(int)$d->revision,
                     'heartbeat_seconds'=>60, 'updates'=>true, 'runtime_status'=>true, 'run_log'=>true,
@@ -124,7 +124,7 @@ class Hub
             }
             if ($op === 'pulse') {
                 $policy = RuleManager::read();
-                $enhanced = DeviceApps::effective($id, $policy['enhanced'] ?? []);
+                $enhanced = $policy['enhanced'] ?? [];
                 return [['ok' => true, 'config_stamp' => self::configStamp($d, $policy, $enhanced)], Presence::touch($d) ? new Events\DeviceOnline($id) : null];
             }
             $policy = DevicePolicy::read($id);
@@ -134,8 +134,7 @@ class Hub
             if ($op === 'heartbeat') {
                 $a = self::validate($data, ['battery' => 'nullable|integer|min:0|max:100', 'network' => 'nullable|string|max:32', 'version' => 'nullable|string|max:64', 'sims' => 'sometimes|array|max:4', 'sims.*' => 'array:slot,carrier', 'sims.*.slot' => 'required|integer|between:0,3', 'sims.*.carrier' => 'nullable|string|max:64', 'accepted' => 'required|integer|min:0']);
                 $a['sims'] = json_encode($a['sims'] ?? []);
-                $enhanced = DeviceApps::effective($id, $policy['enhanced'] ?? []);
-                if ($enhanced) $policy['enhanced'] = $enhanced;
+                $enhanced = $policy['enhanced'] ?? [];
                 $config = Forwarding::heartbeat($d, $data, $policy);
                 $a += DeviceProfile::sync($d, $data);
                 $config['config_stamp'] = self::configStamp($d, $policy, $enhanced);

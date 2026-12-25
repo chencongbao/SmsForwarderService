@@ -8,32 +8,23 @@ use Illuminate\Validation\ValidationException;
 
 final class EnhancedSettings
 {
-    public const FEATURES = ['preload','dismiss'];
-    private const DISABLED = ['bluetooth','gps','sms_command','proximity'];
+    public const FEATURES = ['preload'];
+    private const DISABLED = ['bluetooth','gps','sms_command','proximity','dismiss'];
 
     public static function parse(array $input): array
     {
-        $rules = ['sync'=>'sometimes|boolean', 'revision'=>'required|integer|min:0', 'packages'=>'nullable|string|max:4096'];
+        $rules = ['sync'=>'sometimes|boolean', 'revision'=>'required|integer|min:0'];
         foreach ([...self::FEATURES, 'user_apps', 'system_apps'] as $key) {
             $rules[$key] = 'required|boolean';
         }
         $data = Validator::make($input, $rules)->validate();
         $revision = (int) $data['revision'];
-        $packages = array_values(array_unique(array_filter(array_map('trim', preg_split('/\R/', $data['packages'] ?? '')), 'strlen')));
-        unset($data['revision'], $data['packages']);
+        unset($data['revision']);
         $data = array_map('boolval', $data);
         if (($data['preload'] || !empty($data['sync'])) && !$data['user_apps'] && !$data['system_apps']) {
             throw ValidationException::withMessages(['preload'=>'请至少选择一类应用']);
         }
-        if (($data['dismiss'] && !$packages) || count($packages)>50) {
-            throw ValidationException::withMessages(['packages'=>'开启通知清除时请填写包名，最多 50 个']);
-        }
-        foreach ($packages as $name) {
-            if (strlen($name)>255 || !preg_match('/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/D', $name)) {
-                throw ValidationException::withMessages(['packages'=>'请每行填写一个完整的应用包名']);
-            }
-        }
-        return $data + ['packages'=>$packages, 'revision'=>$revision+1];
+        return $data + ['revision'=>$revision+1];
     }
 
     public static function save(array $input, int $actor): array
@@ -62,8 +53,8 @@ final class EnhancedSettings
             if (!in_array($key, $supported, true)) continue;
             $out[$key] = $settings[$key];
             if ($key === 'preload') $out += array_intersect_key($settings, array_flip(['user_apps','system_apps']));
-            if ($key === 'dismiss') $out['packages'] = $settings[$key] ? $settings['packages'] : [];
         }
+        if (isset($out['dismiss'])) $out['packages'] = [];
         return $out ? $out + ['revision'=>$settings['revision']] : [];
     }
 }

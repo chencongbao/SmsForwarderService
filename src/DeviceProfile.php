@@ -104,7 +104,7 @@ final class DeviceProfile
             $binding = Hub::validate($data, [
                 'fonebiz'=>'required|array:payee,sms,notification,slot',
                 'fonebiz.payee'=>['nullable','string','regex:/\A[A-Za-z0-9_-]{1,48}\z/'],
-                'fonebiz.sms'=>['nullable','string','regex:/\A[+A-Za-z0-9_. -]{1,64}\z/'],
+                'fonebiz.sms'=>['nullable','string','regex:/\A[0-9]{1,20}\z/'],
                 'fonebiz.notification'=>['nullable','string','max:160','regex:/\A[a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)+\z/'],
                 'fonebiz.slot'=>'nullable|integer|in:0,1',
             ])['fonebiz'];

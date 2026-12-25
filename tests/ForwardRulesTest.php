@@ -42,6 +42,10 @@ class ForwardRulesTest extends TestCase
         $list = $render([]);
         $this->assertStringContainsString('测试机', $list);
         $this->assertStringNotContainsString('二维码', $list);
+        $this->assertStringNotContainsString('应用管理', $list);
+        $this->assertStringNotContainsString('data-app-button', $list);
+        $this->assertStringContainsString('编辑设备', $list);
+        $this->assertStringContainsString('设备状态', $list);
         $this->assertStringNotContainsString('系统设置', $list);
         $other = (string) Str::uuid();
         DB::table('sfs_devices')->insert(['id'=>$other,'name'=>'其他设备','status'=>'active']);
@@ -162,6 +166,16 @@ class ForwardRulesTest extends TestCase
         $this->assertSame([], $class::notificationOptions([]));
         $options=$class::notificationOptions($global);
         $this->assertSame(['org.example.user'=>'A & B · org.example.user'],$options);
+        DB::table('sms_forwarding_config')->update(['settings'=>json_encode(['enhanced'=>$global+['revision'=>1]])]);
+        RuleManager::save(['action'=>'general','revision'=>1,'type'=>'sms','notification'=>true,'sms'=>true,
+            'sms_sources'=>['00123','00123'],'notification_sources'=>['org.example.user']]
+            + \Chencongbao\SmsForwarderService\GeneralSettings::DEFAULTS,1);
+        $saved=RuleManager::read();
+        $this->assertSame(['00123'],$saved['general']['sms_sources']);
+        $form=view('sfs::general',['policy'=>$saved,'appOptions'=>$options])->render();
+        $this->assertStringContainsString('value="org.example.user" checked',$form);
+        $this->assertStringContainsString('>00123</textarea>',$form);
+        $this->assertStringNotContainsString('org.example.sys',$form);
         $policy=RuleManager::read();
         $policy['sources']['notification']=['org.example.user','org.example.old'];
         $html=view('sfs::rules',['policy'=>$policy,'type'=>'notification','page'=>'rules','appOptions'=>$options])->render();
@@ -170,29 +184,28 @@ class ForwardRulesTest extends TestCase
         $this->assertSame(1,substr_count($html,'value="org.example.user"'));
         $this->assertStringContainsString('value="org.example.old" checked',$html);
         DB::table('sfs_device_apps')->update(['settings'=>json_encode(['sync'=>true,'system_apps'=>true])]);
-        $this->assertSame(['org.example.sys'],array_keys($class::notificationOptions($global)));
+        $this->assertSame($options,$class::notificationOptions($global));
+        $this->assertSame([], $class::notificationOptions(['sync'=>false]));
         DB::table('sfs_devices')->update(['approval'=>'disabled']);
         $this->assertSame([], $class::notificationOptions($global));
     }
 
-    public function test_device_app_override_is_sent_and_global_can_be_restored(): void
+    public function test_legacy_device_override_cannot_change_global_inventory_scope(): void
     {
-        $class = \Chencongbao\SmsForwarderService\DeviceApps::class;
         $read = fn () => $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>['preload','dismiss']])->getData(true);
-        $save = function ($mode) use ($class) {
-            preg_match('/name="stamp" value="([0-9a-f]+)"/', $class::render($this->id), $matches);
-            $class::save(['id'=>$this->id, 'mode'=>$mode, 'stamp'=>$matches[1], 'sync'=>1,
-                'preload'=>1, 'system_apps'=>1, 'dismiss'=>1, 'packages'=>'org.example.app'], 1);
-        };
         $before = $read();
-        $save('custom');
+        DB::table('sfs_device_apps')->insert(['device_id'=>$this->id,'settings'=>json_encode([
+            'sync'=>true,'system_apps'=>true,'preload'=>true,'revision'=>1])]);
+        $this->assertSame($before['app_inventory'],$read()['app_inventory']);
+        \Chencongbao\SmsForwarderService\EnhancedSettings::save(['revision'=>0,'user_apps'=>true,
+            'system_apps'=>false,'sync'=>true,'preload'=>false],1);
         $after = $read();
-        $this->assertTrue($after['app_inventory']['system_apps']);
-        $this->assertFalse($after['app_inventory']['user_apps']);
-        $this->assertSame(['org.example.app'], $after['policy']['enhanced']['packages']);
+        $this->assertFalse($after['app_inventory']['system_apps']);
+        $this->assertTrue($after['app_inventory']['user_apps']);
+        $this->assertFalse($after['policy']['enhanced']['preload']);
+        $this->assertFalse($after['policy']['enhanced']['dismiss']);
+        $this->assertSame([], $after['policy']['enhanced']['packages']);
         $this->assertSame($before['revision'], $after['revision']);
-        $save('global');
-        $this->assertSame($before['app_inventory'], $read()['app_inventory']);
     }
 
     public function test_enhanced_sync_is_independent_and_filtered(): void
@@ -209,7 +222,7 @@ class ForwardRulesTest extends TestCase
         $cfg = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>['preload','proximity']])->getData(true);
         $this->assertSame(['proximity'=>false,'preload'=>true,'user_apps'=>true,'system_apps'=>false,'revision'=>1], $cfg['policy']['enhanced']);
         $full = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>$class::FEATURES])->getData(true);
-        $this->assertSame(['org.example.app'], $full['policy']['enhanced']['packages']);
+        $this->assertArrayNotHasKey('packages', $full['policy']['enhanced']);
         foreach ($class::FEATURES as $feature) {
             $this->assertTrue($full['policy']['enhanced'][$feature]);
         }
@@ -218,23 +231,24 @@ class ForwardRulesTest extends TestCase
         $limited = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>['dismiss','gps']])->getData(true);
         $this->assertSame(['gps'=>false,'dismiss'=>false,'packages'=>[],'revision'=>2], $limited['policy']['enhanced']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);
-        $class::save(['revision'=>2,'packages'=>'*'] + $input,1);
+        $class::save(['revision'=>2,'user_apps'=>false] + $input,1);
     }
 
     public function test_combined_settings_save(): void
     {
         $input = ['action'=>'general','revision'=>1,'type'=>'sms','timeout'=>30,
             'enhanced'=>['revision'=>0,
-                'preload'=>false,'user_apps'=>true,'system_apps'=>false,'dismiss'=>true,'packages'=>'invalid']]
+                'preload'=>true,'user_apps'=>false,'system_apps'=>false]]
             + \Chencongbao\SmsForwarderService\GeneralSettings::DEFAULTS;
         $before = RuleManager::read();
         try {
             RuleManager::save($input, 1);
-            $this->fail('Invalid package accepted');
+            $this->fail('Missing app types accepted');
         } catch (\Illuminate\Validation\ValidationException $e) {
             $this->assertSame($before, RuleManager::read());
         }
-        $input['enhanced']['packages'] = 'org.example.app';
+        $input['enhanced']['preload'] = false;
+        $input['enhanced']['user_apps'] = true;
         $this->assertSame(['revision'=>2,'enhanced_revision'=>1], RuleManager::save($input, 1));
         $this->assertSame(30, RuleManager::read()['general']['timeout']);
         $this->assertArrayNotHasKey('bluetooth', RuleManager::read()['enhanced']);

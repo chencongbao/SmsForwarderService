@@ -1,4 +1,6 @@
-@php($g = ($policy['general'] ?? []) + \Chencongbao\SmsForwarderService\GeneralSettings::DEFAULTS)
+@php
+$g = ($policy['general'] ?? []) + \Chencongbao\SmsForwarderService\GeneralSettings::DEFAULTS;
+@endphp
 <style>
 #sf-general,div.content-header:has(+ #app #sf-general) section.breadcrumbs-top{max-width:1000px;margin-inline:auto}
 #sf-general{font-size:15px;line-height:1.6;color:#283950}
@@ -23,6 +25,12 @@
 #sf-enhanced .line>span:first-child{flex:1;min-width:180px}
 #sf-enhanced p{color:#586982;margin:4px 0 16px}
 #sf-enhanced input[role=switch]{flex-shrink:0}
+#sf-general .source-panel{padding:0 0 14px}
+#sf-general .source-panel input[type=search]{flex:1;min-width:150px}
+#sf-general .source-apps{max-height:260px;overflow:auto;border:1px solid #dae1ed;border-radius:8px;margin:8px 0}
+#sf-general .source-apps label{display:flex;align-items:center;gap:10px;padding:9px 12px;overflow-wrap:anywhere}
+#sf-general .source-apps label:hover,#sf-general .source-apps label:has(:checked){background:#f2f5ff}
+#sf-general .source-apps small{padding:12px}
 </style>
 <form id="sf-general" action="{{ admin_url('sms-forwarder/general') }}" method="post">
 @csrf
@@ -30,7 +38,33 @@
 <section><h3>转发功能</h3>
 @foreach(['sms'=>'转发短信广播', 'notification'=>'转发应用通知'] as $key=>$label)
 <label class="line"><span>{{ $label }}</span><input type="checkbox" role="switch" name="{{ $key }}" @checked($g[$key])></label>
+<div class="source-panel" data-source="{{ $key }}" @if(!$g[$key]) hidden @endif>
+@if($key==='sms')
+<label for="sf-sms-source">短信来源号码</label>
+<textarea id="sf-sms-source" class="form-control" name="sms_sources" rows="3" maxlength="1100" inputmode="numeric" placeholder="每行一个号码，只填数字">{{ implode(chr(10),$g['sms_sources'] ?? []) }}</textarea>
+<small>最多 50 个号码，按完整号码匹配。留空不转发短信。</small>
+@else
+@php
+ $selected = $g['notification_sources'] ?? [];
+ $options = $appOptions ?? [];
+ foreach ($selected as $package) $options[$package] ??= $package.' · 当前清单未收录';
+@endphp
+<div class="choices">
+<input class="form-control" type="search" data-search aria-label="搜索应用名称或包名" placeholder="搜索应用名称或包名">
+<label><input type="checkbox" data-selected> 只看已选</label>
+<small data-total></small>
+</div>
+<div class="source-apps">
+@foreach($options as $package=>$text)
+<label><input type="checkbox" data-source-app value="{{ $package }}" @checked(in_array($package,$selected,true))><span>{{ $text }}</span></label>
 @endforeach
+<small data-empty>{{ $options ? '未找到匹配的应用' : '暂无应用，请先开启应用列表同步，保存后在手机上授权同步并刷新此页。' }}</small>
+</div>
+<small>只转发勾选的应用通知。未勾选时不转发应用通知。</small>
+@endif
+</div>
+@endforeach
+<small>来源还需与设备绑定一致。修改后请保存，新增来源需在手机端确认。</small>
 </section>
 @foreach(['消息过滤'=>['duplicate_seconds'=>['自动过滤多久内重复消息',0,120,'秒','0=禁用，判断重复：类型+来源+内容']], '请求设置'=>['retries'=>['最多重试',0,10,'次','设为 0 时不重试，重试间隔逐次递增'],'timeout'=>['单次超时',1,60,'秒','手机向服务端上报消息的请求时限']]] as $title=>$fields)
 <section><h3 style="display:flex;align-items:center;justify-content:space-between">{{ $title }}
@@ -54,7 +88,20 @@
 <script>
 (()=>{
  const f=document.getElementById('sf-general'), el=k=>f.elements.namedItem(k), status=f.querySelector('[role=status]');
+ const apps=[...f.querySelectorAll('[data-source-app]')];
+ const selected=()=>apps.filter(a=>a.checked).map(a=>a.value);
  const update=()=>{
+  f.querySelectorAll('[data-source]').forEach(panel=>panel.hidden=!el(panel.dataset.source).checked);
+  const q=f.querySelector('[data-search]').value.trim().toLowerCase();
+  const only=f.querySelector('[data-selected]').checked;
+  let count=0;
+  for(const app of apps){
+   const row=app.closest('label');
+   row.hidden=(only&&!app.checked)||!row.textContent.toLowerCase().includes(q);
+   if(!row.hidden)count++;
+  }
+  f.querySelector('[data-empty]').hidden=count>0;
+  f.querySelector('[data-total]').textContent='已选 '+selected().length+' / 50';
   f.querySelectorAll('input[type=range]').forEach(i=>i.nextElementSibling.value=i.value);
  };
  update();
@@ -64,12 +111,17 @@
   status.textContent='已恢复请求默认值，点击保存后生效';
  };
  f.oninput=()=>{status.textContent='';update()};
+ f.querySelector('[data-search]').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
  f.onsubmit=async e=>{
   e.preventDefault();
   const button=f.querySelector('[type=submit]');if(button.disabled)return;
   const fd=new FormData(f),data=Object.fromEntries(fd);
   data.action='general';data.type='sms';data.call=false;data.call_types=[];
-  f.querySelectorAll('input[type=checkbox]').forEach(i=>data[i.name]=i.checked);
+  data.sms_sources=[...new Set(data.sms_sources.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
+  data.notification_sources=selected();
+  if(data.sms_sources.some(x=>!/^[0-9]{1,20}$/.test(x))){status.textContent='短信来源每行只填 1 至 20 位数字';return}
+  if(data.sms_sources.length>50||data.notification_sources.length>50){status.textContent='每类最多 50 个来源';return}
+  f.querySelectorAll('input[type=checkbox][name]').forEach(i=>data[i.name]=i.checked);
   data.enhanced={revision:data.enhanced_revision};
   f.querySelectorAll('#sf-enhanced [name]').forEach(i=>{
    if(i.name!=='enhanced_revision')data.enhanced[i.name]=data[i.name];

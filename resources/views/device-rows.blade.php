@@ -36,7 +36,7 @@
 <button type="button" class="sf-detail" popovertarget="sf-more-{{ $item->id }}">更多 ▾</button>
 <div popover id="sf-more-{{ $item->id }}" class="sf-more">
 @if($item->status==='active' && $approval==='pending')<a class="sf-detail" href="{{ $detail }}">查看日志</a>@endif
-<button type="button" class="sf-detail" aria-haspopup="dialog" data-status-button data-edit-url="{{ $url(['runtime'=>$item->id]) }}">设备状态</button>@if($item->status==='active')<button type="button" class="sf-detail" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑设备</button><button type="button" class="sf-detail" aria-haspopup="dialog" data-app-button data-edit-url="{{ $url(['apps'=>$item->id]) }}">应用管理</button>@endif
+<button type="button" class="sf-detail" aria-haspopup="dialog" data-status-button data-edit-url="{{ $url(['runtime'=>$item->id]) }}">设备状态</button>@if($item->status==='active')<button type="button" class="sf-detail" aria-haspopup="dialog" data-edit-url="{{ $url(['edit'=>$item->id]) }}">编辑设备</button>@endif
 <form method="post" action="{{ $url([]) }}" data-device="{{ $item->name }}" data-code="{{ $code }}">
 @csrf
 <input type="hidden" name="id" value="{{ $item->id }}"><input type="hidden" name="stamp" value="{{ $item->revision }}">

@@ -17,7 +17,7 @@ final class Forwarding
             'device_name'=>$device->name,'heartbeat_seconds'=>Presence::INTERVAL,'pulse'=>true,
             'rules'=>$enabled ? MessageDispatcher::subscriptions($device,$policy) : [],
             'policy'=>['protocol'=>'business-v1','global_revision'=>$policy['global_revision'] ?? 0,
-                'general'=>$general + ['sms'=>true,'notification'=>true],
+                'general'=>$general + ['sms'=>false,'notification'=>false],
                 'retries'=>$general['retries'] ?? $policy['retries'] ?? 3],
         ];
         if (!$supported) $config['upgrade_required'] = true;

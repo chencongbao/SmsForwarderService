@@ -83,6 +83,8 @@ $bind = static function(string $package) use ($id) {
     Dashboard::change('devices',['id'=>$id,'action'=>'edit','stamp'=>DeviceProfile::stamp($d),'name'=>'demo',
         'slots'=>[['note'=>''],['note'=>'']],'fonebiz'=>['sms'=>'10001','slot'=>'0','payee'=>'shop','notification'=>$package]],'admin');
 };
+DB::table('sms_forwarding_config')->update(['settings'=>json_encode(['general'=>['sms'=>true,'notification'=>true,
+    'sms_sources'=>['10001'],'notification_sources'=>['com.demo']]])]);
 $bind('com.demo');
 Dashboard::change('config', ['id' => $id, 'enabled' => 1, 'name' => 'demo'], 'admin');
 $beat = ['managed_version'=>7,'accepted' => 0, 'battery' => 87, 'network' => 'wifi', 'sims' => [['slot' => 0, 'carrier' => 'demo']]];
@@ -200,7 +202,7 @@ foreach (Install::PAGES as $page => $name) {
         continue;
     }
     if ($page === 'enhanced') {
-        check(str_contains(view('sfs::enhanced', ['policy'=>[]])->render(), '额外消除应用通知'), 'view enhanced');
+        check(!str_contains(view('sfs::enhanced', ['policy'=>[]])->render(), '额外消除应用通知'), 'view enhanced');
         continue;
     }
     if ($page === 'general') {
@@ -212,7 +214,7 @@ foreach (Install::PAGES as $page => $name) {
             && str_contains($html, 'data-retries="3"') && str_contains($html, 'data-timeout="10"'), 'request defaults');
         $custom = view('sfs::general', ['policy'=>['global_revision'=>1,'general'=>['retries'=>0,'timeout'=>25]]])->render();
         check(str_contains($custom, 'name="retries" value="0"') && str_contains($custom, 'name="timeout" value="25"'), 'preserve explicit request settings');
-        check(str_contains($html, '转发短信广播') && str_contains($html, '额外消除应用通知') && substr_count($html, '<h3>增强功能</h3>') === 1 && substr_count($html, '<form ') === 1 && substr_count($html, 'type="submit"') === 1, 'merged general settings');
+        check(str_contains($html, '转发短信广播') && !str_contains($html, '额外消除应用通知') && !str_contains($html, 'name="packages"') && substr_count($html, '<h3>增强功能</h3>') === 1 && substr_count($html, '<form ') === 1 && substr_count($html, 'type="submit"') === 1, 'merged general settings');
         continue;
     }
     if (in_array($page, ['rules', 'channels'], true)) {
