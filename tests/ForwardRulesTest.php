@@ -51,7 +51,7 @@ class ForwardRulesTest extends TestCase
         DB::table('sfs_devices')->insert(['id'=>$other,'name'=>'测试机','status'=>'active']);
         foreach ([[$this->id,'sms','短信甲'],[$this->id,'notification','应用甲'],[$other,'sms','短信乙']] as [$id,$type,$text]) {
             DB::table('sfs_messages')->insert(['device_id'=>$id,'message_id'=>(string) Str::uuid(),'type'=>$type,
-                'payload'=>Crypt::encryptString(json_encode(['source'=>'<test>', 'content'=>$text])), 'created_at'=>now()]);
+                'payload'=>Crypt::encryptString(json_encode(['source'=>'<test>', 'content'=>$text.'<body>'])), 'created_at'=>now()]);
         }
         $params = ['device'=>$this->id];
         $all = $render($params);
@@ -63,7 +63,8 @@ class ForwardRulesTest extends TestCase
         $this->assertStringNotContainsString('短信甲', $render($params+['type'=>'notification']));
         $sms = $render($params+['type'=>'sms']);
         $this->assertStringContainsString('短信甲', $sms);
-        $this->assertStringContainsString('&lt;test&gt;', $sms);
+        $this->assertStringNotContainsString('&lt;test&gt;', $sms);
+        $this->assertStringContainsString('短信甲&lt;body&gt;', $sms);
         $this->assertStringNotContainsString('短信乙', $sms);
         $this->assertStringNotContainsString('应用甲', $sms);
         $this->assertStringContainsString('应用甲', $render($params+['type'=>'notification']));
@@ -74,8 +75,9 @@ class ForwardRulesTest extends TestCase
                     'currency'=>'NPR','amount'=>'123.40','rrn'=>'REF12345']])), 'created_at'=>now()]);
         }
         $first=$render($params+['type'=>'sms']);
-        $this->assertStringContainsString('NPR 123.40',$first);
-        $this->assertStringContainsString('REF12345',$first);
+        $this->assertStringNotContainsString('NPR 123.40',$first);
+        $this->assertStringNotContainsString('REF12345',$first);
+        $this->assertStringContainsString('历史记录未保存正文',$first);
         $this->assertStringContainsString('device='.$this->id.'&amp;type=sms&amp;page=2',$first);
         $second=$render($params+['type'=>'sms','page'=>2]);
         $this->assertStringContainsString('短信甲',$second);

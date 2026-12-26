@@ -84,7 +84,7 @@ final class BusinessWebhookTest extends TestCase
         $this->assertSame('abc123456',json_decode(Crypt::decryptString($stored),true)['fields']['rrn']);
     }
 
-    public function test_notification_text_visible_for_new_and_historical_logs(): void
+    public function test_body_only_for_sms_notifications_and_historical_logs(): void
     {
         $this->sync();
         $notification=$this->notification();
@@ -98,17 +98,16 @@ final class BusinessWebhookTest extends TestCase
         $this->assertArrayNotHasKey('content',json_decode(Crypt::decryptString((clone $rows)->where('type','sms')->value('payload')),true));
         $render=fn($type)=>\Chencongbao\SmsForwarderService\DeviceOverview::render(
             \Illuminate\Http\Request::create('/devices','GET',['device'=>$this->id,'type'=>$type]));
-        foreach (['all','notification'] as $type) {
+        foreach (['all','notification','sms'] as $type) {
             $html=$render($type);
             $this->assertStringContainsString('>应用</a>',$html);
-            $this->assertStringContainsString('<td>应用</td>',$html);
-            $this->assertStringContainsString('通知内容（已脱敏）',$html);
-            $this->assertStringContainsString($notification['content'],$html);
+            $this->assertStringContainsString('<thead><tr><th>正文内容</th></tr></thead>',$html);
+            $this->assertSame($type === 'all' ? 2 : 1, substr_count($html, '<td class="sf-body">'.$notification['content'].'</td>'));
+            $this->assertStringNotContainsString('@else',$html);
         }
-        $this->assertStringNotContainsString($notification['content'],$render('sms'));
         unset($record['content']);
         $rows->where('type','notification')->update(['payload'=>Crypt::encryptString(json_encode($record))]);
-        $this->assertStringContainsString('历史回执（按字段还原）',$render('notification'));
+        $this->assertStringNotContainsString('历史回执（按字段还原）',$render('notification'));
         $this->assertStringContainsString($notification['content'],$render('notification'));
     }
 
