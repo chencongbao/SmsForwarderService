@@ -16,21 +16,20 @@ abstract class AbstractMessageHandler
     {
         abort_unless($device->status === 'active' && $device->approval === 'approved' && $device->enabled
             && $device->installation_hash && (int)$device->accepted === (int)$device->revision
-            && ($data['revision'] ?? null) === (int)$device->revision, 403);
+            && ($data['revision'] ?? null) === (int)$device->revision, 403, 'device_revision');
         $schema = [
             'type'=>'required|in:sms,notification',
             'message_id'=>'required|uuid', 'revision'=>'required|integer|min:1',
             'source'=>'required|string|max:160', 'slot'=>'required|integer|min:-1',
             'received_at'=>'required|integer|min:1', 'content'=>'required|string|max:256',
         ];
-        logger("bbb",['conetent'=>$data['content']]);
-        abort_if(array_diff_key($data, $schema), 422);
+        abort_if(array_diff_key($data, $schema), 422, 'extra_fields');
         $a = Hub::validate($data, $schema);
-        abort_unless(is_int($a['received_at']) && $a['received_at'] <= time()+300, 422);
+        abort_unless(is_int($a['received_at']) && $a['received_at'] <= time()+300, 422, 'received_time');
         $binding = collect(MessageDispatcher::subscriptions($device,$policy))->first(
             static fn ($b) => $b['type'] === $a['type']
                 && $b['source'] === $a['source']);
-        abort_unless($binding, 403);
+        abort_unless($binding, 403, 'source_denied');
         // Each authenticated delivery gets a separate storage ID, even for the same RRN.
         $key = ['device_id'=>$device->id, 'message_id'=>Uuid::uuid4()->toString()];
         DB::table('sfs_messages')->insert($key + ['type'=>$a['type'], 'created_at'=>now(),

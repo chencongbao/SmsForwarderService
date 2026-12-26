@@ -54,6 +54,26 @@ final class BusinessWebhookTest extends TestCase
         return $reply->getData(true);
     }
 
+    public function test_webhook_rejection_alerts_are_isolated(): void
+    {
+        $this->sync();
+        $alerts = [];
+        app('events')->listen(\Chencongbao\SmsForwarderService\Events\WebhookRejected::class,
+            function ($event) use (&$alerts) {
+                $alerts[] = (array)$event;
+                throw new \RuntimeException('notice unavailable');
+            });
+        $this->assertSame(401, $this->post('pulse', [], null, true)->status());
+        $this->assertSame(200, $this->post('webhook', $this->data)->status());
+        $this->assertSame([], $alerts);
+        $this->assertSame(403, $this->post('webhook', ['source'=>'other'] + $this->data)->status());
+        $this->assertSame(422, $this->post('webhook', ['unexpected'=>'private'] + $this->data)->status());
+        $this->assertSame([
+            ['status'=>403,'reason'=>'消息来源未授权'],
+            ['status'=>422,'reason'=>'请求包含协议以外的字段'],
+        ], $alerts);
+    }
+
     public function test_every_encrypted_receipt_is_delivered_across_sources(): void
     {
         $cfg=$this->sync();

@@ -36,6 +36,13 @@ class Api
 
             return response()->json($result,200,[],JSON_UNESCAPED_SLASHES)->header('Cache-Control', 'no-store');
         } catch (HttpExceptionInterface $e) {
+            if ($op === 'webhook' && $e->getStatusCode() >= 400 && $e->getStatusCode() < 500) {
+                try {
+                    event(Events\WebhookRejected::fromException($e));
+                } catch (\Throwable $ignored) {
+                    // Alert delivery must not change the original response.
+                }
+            }
             return response()->json(['error' => $e->getStatusCode()], $e->getStatusCode());
         }
     }
