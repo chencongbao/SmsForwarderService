@@ -99,28 +99,7 @@ final class DeviceProfile
             unset($slot['changed']);
             $profile['slots'][$i] = $slot;
         }
-        $changes = [];
-        if (array_key_exists('fonebiz',$data)) {
-            $binding = Hub::validate($data, [
-                'fonebiz'=>'required|array:payee,sms,notification,slot',
-                'fonebiz.payee'=>['nullable','string','regex:/\A[A-Za-z0-9_-]{1,48}\z/'],
-                'fonebiz.sms'=>['nullable','string','regex:/\A[0-9]{1,20}\z/'],
-                'fonebiz.notification'=>['nullable','string','max:160','regex:/\A[a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)+\z/'],
-                'fonebiz.slot'=>'nullable|integer|in:0,1',
-            ])['fonebiz'];
-            $binding = array_map(static fn ($v)=>trim((string)$v), $binding);
-            $old = $profile['fonebiz'] ?? null;
-            if (($binding['payee'] ?? '') === '') {
-                unset($profile['fonebiz']);
-            } else {
-                $profile['fonebiz'] = ['payee'=>$binding['payee'],
-                    'slot'=>in_array($binding['slot'] ?? '', ['0','1'],true) ? (int)$binding['slot'] : -1];
-            }
-            if ($old != ($profile['fonebiz'] ?? null)) {
-                $changes = ['revision'=>$device->revision+1,'accepted'=>0];
-            }
-        }
-        return $changes + ['name' => trim($a['name']), 'device_profile' => self::encode($profile)];
+        return ['name' => trim($a['name']), 'device_profile' => self::encode($profile)];
     }
 
     public static function number(array $slot): string

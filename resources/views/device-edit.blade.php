@@ -29,15 +29,5 @@
 @endif
 </fieldset>
 @endforeach
-<fieldset class="mt-3">
-<legend>FoneBiz 收款事件</legend>
-<p>来源统一使用通用设置。清空收款人编号停用回执，未选卡槽时不处理短信。</p>
-<label>收款人编号<input class="form-control" name="fonebiz[payee]" maxlength="48" value="{{ $profile['fonebiz']['payee'] ?? '' }}"></label>
-<label>短信卡槽<select class="form-control" name="fonebiz[slot]"><option value="">请选择</option>
-@foreach([0,1] as $i)
-<option value="{{ $i }}" @selected(($profile['fonebiz']['slot'] ?? -1)===$i)>SIM {{ $i+1 }}</option>
-@endforeach
-</select></label>
-</fieldset>
 <div class="mt-3 text-right"><button type="button" class="btn btn-light mr-1" data-dismiss-edit>取消</button><button type="submit" class="btn btn-primary">保存</button></div>
 </form>

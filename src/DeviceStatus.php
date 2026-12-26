@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 final class DeviceStatus
 {
     private const STATES = [
-        'off'=>'已关闭', 'no_rule'=>'未绑定业务来源', 'pending'=>'待手机确认',
+        'off'=>'已关闭', 'no_rule'=>'来源未配置', 'pending'=>'待手机确认',
         'denied'=>'未授权', 'disconnected'=>'监听未连接', 'ready'=>'已就绪',
     ];
 

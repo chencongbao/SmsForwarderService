@@ -64,9 +64,9 @@ $g = ($policy['general'] ?? []) + \Chencongbao\SmsForwarderService\GeneralSettin
 @endif
 </div>
 @endforeach
-<small>保存后统一下发到设备。新版手机端按类型授权一次，后续增删来源无需重新授权。来源为空时不转发该类回执。</small>
+<small>保存后统一下发到设备，短信默认匹配全部卡槽。新版手机端按类型授权一次，后续增删来源无需重新授权。来源为空时不转发该类回执。</small>
 </section>
-@foreach(['消息过滤'=>['duplicate_seconds'=>['自动过滤多久内重复消息',0,120,'秒','0=禁用，判断重复：类型+来源+内容']], '请求设置'=>['retries'=>['最多重试',0,10,'次','设为 0 时不重试，重试间隔逐次递增'],'timeout'=>['单次超时',1,60,'秒','手机向服务端上报消息的请求时限']]] as $title=>$fields)
+@foreach(['请求设置'=>['retries'=>['最多重试',0,10,'次','设为 0 时不重试，重试间隔逐次递增'],'timeout'=>['单次超时',1,60,'秒','手机向服务端上报消息的请求时限']]] as $title=>$fields)
 <section><h3 style="display:flex;align-items:center;justify-content:space-between">{{ $title }}
 @if(isset($fields['retries']))
 <button type="button" id="sf-reset-request" class="btn btn-sm btn-outline-primary"
@@ -116,7 +116,7 @@ $g = ($policy['general'] ?? []) + \Chencongbao\SmsForwarderService\GeneralSettin
   e.preventDefault();
   const button=f.querySelector('[type=submit]');if(button.disabled)return;
   const fd=new FormData(f),data=Object.fromEntries(fd);
-  data.action='general';data.type='sms';data.call=false;data.call_types=[];
+  data.action='general';data.duplicate_seconds=0;data.type='sms';data.call=false;data.call_types=[];
   data.sms_sources=[...new Set(data.sms_sources.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
   data.notification_sources=selected();
   if(data.sms_sources.some(x=>!/^[0-9]{1,20}$/.test(x))){status.textContent='短信来源每行只填 1 至 20 位数字';return}

@@ -78,16 +78,11 @@ foreach (['pending','disabled'] as $gate) {
     check(callApi('webhook',[])->status()===403 && callApi('diagnostics',[])->status()===403,$gate.' forwarding denied');
 }
 DB::table('sfs_devices')->where('id',$id)->update(['approval'=>'approved']);
-$bind = static function(string $payee) use ($id) {
-    $d=DB::table('sfs_devices')->where('id',$id)->first();
-    Dashboard::change('devices',['id'=>$id,'action'=>'edit','stamp'=>DeviceProfile::stamp($d),'name'=>'demo',
-        'slots'=>[['note'=>''],['note'=>'']],'fonebiz'=>['slot'=>'0','payee'=>$payee]],'admin');
-};
 DB::table('sms_forwarding_config')->update(['settings'=>json_encode(['general'=>['sms'=>true,'notification'=>true,
     'sms_sources'=>['10001'],'notification_sources'=>['com.demo']]])]);
-$bind('shop');
+DB::table('sfs_devices')->where('id',$id)->update(['revision'=>2]);
 Dashboard::change('config', ['id' => $id, 'enabled' => 1, 'name' => 'demo'], 'admin');
-$beat = ['managed_version'=>7,'accepted' => 0, 'battery' => 87, 'network' => 'wifi', 'sims' => [['slot' => 0, 'carrier' => 'demo']]];
+$beat = ['managed_version'=>8,'version'=>'test-managed8','accepted' => 0, 'battery' => 87, 'network' => 'wifi', 'sims' => [['slot' => 0, 'carrier' => 'demo']]];
 $config = callApi('heartbeat', $beat)->getData();
 check($config->revision === 3 && count($config->rules) === 2 && $config->enabled, 'sync exact rules');
 $profileBeat = $beat + ['model' => 'Phone X', 'cards' => [['slot'=>0, 'subscription'=>12, 'phone'=>'9812345678']]];
@@ -170,7 +165,8 @@ try {
 } catch (HttpExceptionInterface $e) {
     check($e->getStatusCode() === 409, 'reject stale edit');
 }
-$msg = ['message_id' => (string) Str::uuid(), 'content'=>['source' => '10001', 'business'=>'fonebiz','slot'=>0,'amount'=>'42.00','rrn'=>'sampleRRN','time'=>'2026-12-25 12:31:00','event'=>'transaction_success','currency'=>'NPR'], 'type' => 'sms', 'received_at' => time(), 'revision' => 3];
+$msg = ['message_id' => (string) Str::uuid(), 'source'=>'10001','business'=>'fonebiz','slot'=>0,
+    'content'=>'Transaction success for Rs 42.00 from **** on 2026-12-25 12:31:00 Remark: ****, RRN sampleRRN Customer Care:**** KBL', 'type' => 'sms', 'received_at' => time(), 'revision' => 3];
 check(callApi('webhook', $msg)->status() === 403, 'phone confirmation required');
 $beat['accepted'] = 3;
 callApi('heartbeat', $beat);
@@ -178,20 +174,20 @@ require __DIR__.'/diagnostics.php';
 require __DIR__.'/runtime.php';
 require __DIR__.'/versions.php';
 require __DIR__.'/runlog.php';
-check(callApi('webhook', array_replace_recursive($msg, ['content'=>['source' => '10002']]))->status() === 403, 'reject unlisted source');
-check(callApi('webhook', $msg)->getData()->delivery === 'received' && callApi('webhook', $msg)->getData()->delivery === 'duplicate', 'message idempotency');
+check(callApi('webhook', array_replace_recursive($msg, ['source' => '10002']))->status() === 403, 'reject unlisted source');
+check(callApi('webhook', $msg)->getData()->delivery === 'received' && callApi('webhook', $msg)->getData()->delivery === 'received', 'repeated receipts are delivered');
 check(! str_contains(DB::table('sfs_messages')->value('payload'), 'sampleRRN') && DB::table('sfs_devices')->value('secret') !== $key, 'encrypted storage');
 $notification = array_replace($msg,['type'=>'notification','message_id'=>(string)Str::uuid()]);
-$notification['content']['source']='com.demo';
-unset($notification['content']['slot']);
-check(callApi('webhook', $notification)->getData()->delivery === 'duplicate', 'notification');
-$bind('shop2');
+$notification['source']='com.demo';
+unset($notification['slot']);
+check(callApi('webhook', $notification)->getData()->delivery === 'received', 'notification');
+DB::table('sfs_devices')->where('id',$id)->update(['revision'=>4,'accepted'=>0]);
 check(callApi('webhook', $msg)->status() === 403, 'changes invalidate old consent');
 check(callApi('diagnostics',$eventsBatch)->status() === 403, 'diagnostics require active consent');
 DB::table('sfs_devices')->update(['last_seen' => now()->subHours(2)]);
 (new Maintain)->handle();
 (new Maintain)->handle();
-check($events === [Events\DeviceOnline::class, Events\FoneBizReceiptReceived::class, Events\DeviceOffline::class], 'events once per transition');
+check($events === [Events\DeviceOnline::class, Events\FoneBizReceiptReceived::class, Events\FoneBizReceiptReceived::class, Events\FoneBizReceiptReceived::class, Events\DeviceOffline::class], 'events once per transition');
 Dashboard::change('devices', ['id' => $id, 'action' => 'revoke'], 'admin');
 check(callApi('heartbeat', $beat)->status() === 401, 'revocation');
 DB::table('sfs_settings')->where('id',1)->update(['registration'=>false]);

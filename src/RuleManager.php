@@ -10,22 +10,28 @@ use Illuminate\Validation\ValidationException;
 
 final class RuleManager
 {
+    public static function managed(): array
+    {
+        return array_intersect_key(self::stored(false), array_flip(['global_revision','general','enhanced']));
+    }
+
     public static function read(bool $lock = false): array
+    {
+        $policy = self::stored($lock);
+        return self::adminPolicy($policy);
+    }
+
+    private static function stored(bool $lock): array
     {
         $q = DB::table('sms_forwarding_config')->where('id', 1);
         $row = ($lock ? $q->lockForUpdate() : $q)->first();
         abort_unless($row, 503, '全局转发配置未初始化');
 
-        $policy = ['global_revision' => (int) $row->revision] + json_decode($row->settings, true, 512, JSON_THROW_ON_ERROR);
-        // Older phones still interpret these fields. Send a neutral schedule for stored rules.
-        if (isset($policy['general'])) {
-            unset($policy['general']['start'], $policy['general']['end'], $policy['general']['quiet_log']);
-        }
-        foreach ($policy['forward'] ?? [] as $type => $rules) {
-            foreach ($rules as $index => $rule) {
-                $policy['forward'][$type][$index] = ['start'=>'00:00', 'end'=>'00:00', 'days'=>[]] + $rule;
-            }
-        }
+        return ['global_revision' => (int) $row->revision] + json_decode($row->settings, true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    private static function adminPolicy(array $policy): array
+    {
         foreach ($policy['channels'] ?? [] as $index=>$channel) {
             if ($channel['provider']==='webhook' && !PhoneChannel::signedWebhook($channel)) {
                 $policy['channels'][$index] = ['enabled'=>false,'target'=>'旧通道已停用，请编辑并重新填写地址',

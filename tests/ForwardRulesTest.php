@@ -129,9 +129,9 @@ class ForwardRulesTest extends TestCase
         DB::table('sms_device_policies')->insert(['device_id' => $this->id, 'admin_id' => 1, 'settings' => '{"host_only":"keep"}']);
         DevicePolicy::update($this->id, 1, ['heartbeat_minutes' => 20, 'retries' => 2], 1);
         $this->assertSame('keep', DevicePolicy::settings($this->id)['host_only']);
-        $heartbeat = $this->api('heartbeat', ['accepted' => 0])->getData(true);
+        $heartbeat = $this->api('heartbeat', ['accepted' => 0, 'managed_version' => 8, 'version' => 'test-managed8'])->getData(true);
         $this->assertSame(60, $heartbeat['heartbeat_seconds']);
-        $this->assertSame(2, $heartbeat['policy']['retries']);
+        $this->assertSame(3, $heartbeat['policy']['retries']);
         $this->assertArrayNotHasKey('host_only', $heartbeat['policy']);
         $this->assertSame(2, $heartbeat['revision']);
     }
@@ -192,7 +192,7 @@ class ForwardRulesTest extends TestCase
 
     public function test_legacy_device_override_cannot_change_global_inventory_scope(): void
     {
-        $read = fn () => $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>['preload','dismiss']])->getData(true);
+        $read = fn () => $this->api('heartbeat',['accepted'=>0,'managed_version'=>8,'version'=>'test-managed8','enhanced_support'=>['preload','dismiss']])->getData(true);
         $before = $read();
         DB::table('sfs_device_apps')->insert(['device_id'=>$this->id,'settings'=>json_encode([
             'sync'=>true,'system_apps'=>true,'preload'=>true,'revision'=>1])]);
@@ -219,16 +219,16 @@ class ForwardRulesTest extends TestCase
         $this->assertSame(1, $class::save($input, 1)['revision']);
         $this->assertSame(1, RuleManager::read()['global_revision']);
         $this->assertArrayNotHasKey('enhanced', $this->api('heartbeat',['accepted'=>0])->getData(true)['policy']);
-        $cfg = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>['preload','proximity']])->getData(true);
+        $cfg = $this->api('heartbeat',['accepted'=>0,'managed_version'=>8,'version'=>'test-managed8','enhanced_support'=>['preload','proximity']])->getData(true);
         $this->assertSame(['proximity'=>false,'preload'=>true,'user_apps'=>true,'system_apps'=>false,'revision'=>1], $cfg['policy']['enhanced']);
-        $full = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>$class::FEATURES])->getData(true);
+        $full = $this->api('heartbeat',['accepted'=>0,'managed_version'=>8,'version'=>'test-managed8','enhanced_support'=>$class::FEATURES])->getData(true);
         $this->assertArrayNotHasKey('packages', $full['policy']['enhanced']);
         foreach ($class::FEATURES as $feature) {
             $this->assertTrue($full['policy']['enhanced'][$feature]);
         }
         $this->assertSame($cfg['revision'], $full['revision']);
         $class::save(['revision'=>1,'dismiss'=>false, 'gps'=>false] + $input,1);
-        $limited = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7,'enhanced_support'=>['dismiss','gps']])->getData(true);
+        $limited = $this->api('heartbeat',['accepted'=>0,'managed_version'=>8,'version'=>'test-managed8','enhanced_support'=>['dismiss','gps']])->getData(true);
         $this->assertSame(['gps'=>false,'dismiss'=>false,'packages'=>[],'revision'=>2], $limited['policy']['enhanced']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);
         $class::save(['revision'=>2,'user_apps'=>false] + $input,1);
@@ -268,7 +268,7 @@ class ForwardRulesTest extends TestCase
         $legacy = $this->api('heartbeat',['accepted'=>0,'managed_version'=>3])->getData(true);
         $this->assertFalse($legacy['enabled']);
         $this->assertTrue($legacy['upgrade_required']);
-        $cfg = $this->api('heartbeat',['accepted'=>0,'managed_version'=>7])->getData(true);
+        $cfg = $this->api('heartbeat',['accepted'=>0,'managed_version'=>8,'version'=>'test-managed8'])->getData(true);
         $this->assertTrue($cfg['enabled']);
         $this->assertSame(2, $cfg['policy']['retries']);
         $this->assertSame(60, $cfg['policy']['general']['timeout']);
@@ -419,7 +419,7 @@ class ForwardRulesTest extends TestCase
         $old=$this->api('heartbeat',['accepted'=>0,'managed_version'=>4])->getData(true);
         $this->assertTrue($old['upgrade_required']);
         $this->assertFalse($old['enabled']);
-        $config=$this->api('heartbeat',['accepted'=>0,'managed_version'=>7])->getData(true);
+        $config=$this->api('heartbeat',['accepted'=>0,'managed_version'=>8,'version'=>'test-managed8'])->getData(true);
         $this->assertTrue($config['enabled']);
         $this->assertArrayNotHasKey('channels',$config['policy']);
         $this->expectException(\Illuminate\Validation\ValidationException::class);

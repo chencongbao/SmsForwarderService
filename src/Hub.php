@@ -20,7 +20,7 @@ class Hub
     private static function configStamp(object $device, array $policy, array $enhanced): string
     {
         return hash('sha256', json_encode([
-            'business-webhook-v1-global-apps', self::systemName(), $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
+            'business-webhook-managed8', self::systemName(), $device->revision, $device->enabled, $device->name, $policy['global_revision'], $enhanced,
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -114,7 +114,7 @@ class Hub
                     'battery'=>'nullable|integer|between:0,100', 'version'=>'nullable|string|max:64', 'network'=>'nullable|string|max:32',
                 ]);
                 $profile = DeviceProfile::sync($d, array_intersect_key($data,array_flip(['model','cards'])));
-                $scope = RuleManager::read()['enhanced'] ?? [];
+                $scope = RuleManager::managed()['enhanced'] ?? [];
                 $online = Presence::touch($d, $basic + $profile + ['accepted'=>0]);
                 return [['status'=>'active', 'approval'=>$approval, 'enabled'=>false, 'revision'=>(int)$d->revision,
                     'heartbeat_seconds'=>60, 'updates'=>true, 'runtime_status'=>true, 'run_log'=>true,
@@ -125,12 +125,13 @@ class Hub
                 return [ForwardDiagnostics::receive($d, $data), null];
             }
             if ($op === 'pulse') {
-                $policy = RuleManager::read();
+                $policy = RuleManager::managed();
                 $enhanced = $policy['enhanced'] ?? [];
                 return [['ok' => true, 'config_stamp' => self::configStamp($d, $policy, $enhanced)], Presence::touch($d) ? new Events\DeviceOnline($id) : null];
             }
-            $policy = DevicePolicy::read($id);
+            $policy = RuleManager::managed();
             if ($op === 'webhook') {
+                abort_unless(str_ends_with((string)$d->version, '-managed8'), 403);
                 return MessageDispatcher::dispatch($d, $policy, $data);
             }
             if ($op === 'heartbeat') {

@@ -140,7 +140,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 <tr><td>{{ $row->created_at }}</td><td class="sf-text">{{ $row->data['source'] ?? '—' }}</td>
 <td class="sf-text">@if(!empty($row->data['title']))<strong>{{ $row->data['title'] }}</strong><br>@endif
 @if(($row->data['business'] ?? '') === 'fonebiz')
-FoneBiz · {{ $row->data['payee'] }} · NPR {{ $row->data['fields']['amount'] }} · {{ $row->data['fields']['time'] }} · RRN {{ $row->data['fields']['rrn'] }}
+FoneBiz · @if(!empty($row->data['payee'])){{ $row->data['payee'] }} · @endif NPR {{ $row->data['fields']['amount'] }} · {{ $row->data['fields']['time'] }} · RRN {{ $row->data['fields']['rrn'] }}
 @else{{ $row->data['content'] ?? '' }}@endif</td>
 <td>{{ ['sent'=>'发送成功','failed'=>'发送失败','archived'=>'已归档','unknown'=>'未知'][$row->data['delivery'] ?? ''] ?? '已接收' }}</td></tr>
 @empty
