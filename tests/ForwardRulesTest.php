@@ -48,19 +48,39 @@ class ForwardRulesTest extends TestCase
         $this->assertStringContainsString('设备状态', $list);
         $this->assertStringNotContainsString('系统设置', $list);
         $other = (string) Str::uuid();
-        DB::table('sfs_devices')->insert(['id'=>$other,'name'=>'其他设备','status'=>'active']);
+        DB::table('sfs_devices')->insert(['id'=>$other,'name'=>'测试机','status'=>'active']);
         foreach ([[$this->id,'sms','短信甲'],[$this->id,'notification','应用甲'],[$other,'sms','短信乙']] as [$id,$type,$text]) {
             DB::table('sfs_messages')->insert(['device_id'=>$id,'message_id'=>(string) Str::uuid(),'type'=>$type,
                 'payload'=>Crypt::encryptString(json_encode(['source'=>'<test>', 'content'=>$text])), 'created_at'=>now()]);
         }
         $params = ['device'=>$this->id];
-        $sms = $render($params);
+        $all = $render($params);
+        $this->assertStringContainsString('<code>'.$this->id.'</code>', $all);
+        $this->assertStringContainsString('短信甲', $all);
+        $this->assertStringContainsString('应用甲', $all);
+        $this->assertStringNotContainsString('短信乙', $all);
+        $this->assertStringNotContainsString('短信甲', $render(['device'=>$other]));
+        $this->assertStringNotContainsString('短信甲', $render($params+['type'=>'notification']));
+        $sms = $render($params+['type'=>'sms']);
         $this->assertStringContainsString('短信甲', $sms);
         $this->assertStringContainsString('&lt;test&gt;', $sms);
         $this->assertStringNotContainsString('短信乙', $sms);
         $this->assertStringNotContainsString('应用甲', $sms);
         $this->assertStringContainsString('应用甲', $render($params+['type'=>'notification']));
         $this->assertSame($sms, $render($params+['type'=>'call']));
+        for ($i=0;$i<30;$i++) {
+            DB::table('sfs_messages')->insert(['device_id'=>$this->id,'message_id'=>(string) Str::uuid(),'type'=>'sms',
+                'payload'=>Crypt::encryptString(json_encode(['business'=>'fonebiz','source'=>'123','fields'=>[
+                    'currency'=>'NPR','amount'=>'123.40','rrn'=>'REF12345']])), 'created_at'=>now()]);
+        }
+        $first=$render($params+['type'=>'sms']);
+        $this->assertStringContainsString('NPR 123.40',$first);
+        $this->assertStringContainsString('REF12345',$first);
+        $this->assertStringContainsString('device='.$this->id.'&amp;type=sms&amp;page=2',$first);
+        $second=$render($params+['type'=>'sms','page'=>2]);
+        $this->assertStringContainsString('短信甲',$second);
+        $this->assertStringNotContainsString('短信乙',$second);
+        $this->assertStringNotContainsString('应用甲',$second);
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface::class);
         $render(['device'=>(string) Str::uuid()]);
     }

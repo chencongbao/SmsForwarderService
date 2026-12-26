@@ -11,8 +11,9 @@ final class DeviceOverview
 {
     public static function render(Request $request, bool $snapshot = false): string|array
     {
-        $tabs = ['sms' => '短信', 'notification' => '应用', 'diagnostics' => '诊断', 'runlog' => '运行日志'];
-        $type = $request->query('type', 'sms');
+        $filters = ['all'=>'全部', 'sms'=>'短信', 'notification'=>'应用通知'];
+        $tabs = ['all' => '转发日志', 'diagnostics' => '诊断', 'runlog' => '运行日志'];
+        $type = $request->query('type', 'all');
         if ($type === 'call') $type = 'sms'; // Legacy device log links.
         $id = $request->query('device');
         abort_if($snapshot && ($id !== null || $request->has('edit')), 400);
@@ -31,7 +32,7 @@ final class DeviceOverview
         if ($id === null) {
             $rows = $devices->where('status','<>','deleted')->orderByDesc('last_seen')->orderByDesc('id')->simplePaginate(30, ['*'], 'page', max(1, (int) $request->query('page', 1)));
         } else {
-            abort_unless(is_string($id) && Str::isUuid($id) && is_string($type) && isset($tabs[$type]), 404);
+            abort_unless(is_string($id) && Str::isUuid($id) && is_string($type) && (isset($tabs[$type]) || isset($filters[$type])), 404);
             $device = $devices->where('id', $id)->first();
             abort_unless($device, 404);
             if ($type === 'runlog') {
@@ -44,8 +45,10 @@ final class DeviceOverview
                     ->simplePaginate(30, ['occurred_at','type','outcome','created_at']);
             } else {
                 $rows = DB::table('sfs_messages')
-                    ->where('device_id', $id)->where('type', $type)->latest('id')
-                    ->simplePaginate(30, ['created_at', 'payload']);
+                    ->where('device_id', $device->id)
+                    ->whereIn('type', $type === 'all' ? ['sms','notification'] : [$type])
+                    ->orderByDesc('created_at')->orderByDesc('id')
+                    ->simplePaginate(30, ['created_at','type','payload'], 'page', max(1, (int)$request->query('page', 1)));
                 foreach ($rows ?? [] as $row) {
                     try {
                         $row->data = json_decode(Crypt::decryptString($row->payload), true, 32, JSON_THROW_ON_ERROR);
@@ -65,6 +68,6 @@ final class DeviceOverview
                 'alerts' => view('sfs::presence-alerts', compact('alerts'))->render(),
             ];
         }
-        return view('sfs::devices', compact('alerts', 'device', 'rows', 'tabs', 'type', 'url'))->render();
+        return view('sfs::devices', compact('alerts', 'device', 'rows', 'tabs', 'type', 'filters', 'url'))->render();
     }
 }

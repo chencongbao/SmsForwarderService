@@ -7,6 +7,13 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices .sf-detail{display:inline-flex;align-items:center;vertical-align:middle;gap:5px;color:#4258a7;font-weight:500}
 #sf-devices .sf-detail:hover,#sf-devices .sf-detail:focus-visible{color:#30488e;text-decoration:underline;text-underline-offset:3px}
 #sf-devices .sf-detail svg,#sf-devices .sf-back svg{display:block;flex:none}
+#sf-devices .sf-uuid{color:#52647c;font-size:13px;overflow-wrap:anywhere}
+#sf-devices .sf-uuid code{color:inherit;user-select:all}
+#sf-devices .sf-filters{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:0 0 14px;color:#52647c}
+#sf-devices .sf-filters a{padding:5px 12px;border-radius:6px;color:inherit}
+#sf-devices .sf-filters a:hover,#sf-devices .sf-filters [aria-current]{background:#eef2ff;color:#354eaf}
+#sf-devices .sf-receipts td{vertical-align:middle;white-space:nowrap}
+#sf-devices .sf-receipts td.sf-text{white-space:normal;overflow-wrap:anywhere;max-width:320px}
 #sf-devices nav{margin:16px 0;border-bottom:1px solid #dfe6ed}
 #sf-devices nav a{padding:8px 12px;color:inherit}
 #sf-devices nav [aria-current]{color:#5063ad;border-bottom:2px solid;font-weight:600}
@@ -99,10 +106,11 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 @else
 <div class="sf-head"><a class="sf-back" href="{{ $url([]) }}">
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
-<span>返回设备列表</span></a><strong>{{ $device->name }}</strong></div>
+<span>返回设备列表</span></a><strong>{{ $device->name }}</strong>
+<span class="sf-uuid">设备 ID <code>{{ $device->id }}</code></span></div>
 <nav aria-label="转发日志">
 @foreach($tabs as $key=>$label)
-<a href="{{ $url(['device'=>$device->id,'type'=>$key]) }}" @if($type===$key) aria-current="page" @endif>{{ $label }}</a>
+<a href="{{ $url(['device'=>$device->id,'type'=>$key]) }}" @if($type===$key || ($key==='all' && isset($filters[$type]))) aria-current="page" @endif>{{ $label }}</a>
 @endforeach
 </nav>
 @if($type==='runlog')
@@ -133,18 +141,30 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 @endforelse
 </tbody></table></div>
 @else
-<div class="table-responsive"><table class="table table-hover">
-<thead><tr><th>接收时间</th><th>{{ $type==='sms'?'发件人':'应用包名' }}</th><th>内容</th><th>状态</th></tr></thead>
+<div class="sf-filters" role="group" aria-label="消息类型">
+<span>消息类型</span>
+@foreach($filters as $key=>$label)
+<a href="{{ $url(['device'=>$device->id,'type'=>$key]) }}" @if($type===$key) aria-current="true" @endif>{{ $label }}</a>
+@endforeach
+</div>
+<div class="table-responsive"><table class="table table-hover sf-receipts">
+<thead><tr><th>接收时间</th><th>类型</th><th>来源</th><th>金额</th><th>流水号</th><th>状态</th></tr></thead>
 <tbody>
 @forelse($rows as $row)
-<tr><td>{{ $row->created_at }}</td><td class="sf-text">{{ $row->data['source'] ?? '—' }}</td>
-<td class="sf-text">@if(!empty($row->data['title']))<strong>{{ $row->data['title'] }}</strong><br>@endif
-@if(($row->data['business'] ?? '') === 'fonebiz')
-FoneBiz · @if(!empty($row->data['payee'])){{ $row->data['payee'] }} · @endif NPR {{ $row->data['fields']['amount'] }} · {{ $row->data['fields']['time'] }} · RRN {{ $row->data['fields']['rrn'] }}
-@else{{ $row->data['content'] ?? '' }}@endif</td>
-<td>{{ ['sent'=>'发送成功','failed'=>'发送失败','archived'=>'已归档','unknown'=>'未知'][$row->data['delivery'] ?? ''] ?? '已接收' }}</td></tr>
+@php($fields = $row->data['fields'] ?? [])
+<tr>
+<td>{{ $row->created_at }}</td>
+<td>{{ $filters[$row->type] }}</td>
+<td class="sf-text">{{ $row->data['source'] ?? '—' }}</td>
+<td>{{ isset($fields['amount']) ? ($fields['currency'] ?? 'NPR').' '.$fields['amount'] : '—' }}</td>
+<td>{{ $fields['rrn'] ?? '—' }}</td>
+<td>{{ ['sent'=>'发送成功','failed'=>'发送失败','archived'=>'已归档','unknown'=>'未知'][$row->data['delivery'] ?? ''] ?? '已接收' }}</td>
+</tr>
+@if(!isset($fields['amount']) && (!empty($row->data['title']) || !empty($row->data['content'])))
+<tr><td colspan="6" class="sf-text"><strong>{{ $row->data['title'] ?? '' }}</strong> {{ $row->data['content'] ?? '' }}</td></tr>
+@endif
 @empty
-<tr><td class="sf-empty" colspan="4">暂无{{ $tabs[$type] }}日志</td></tr>
+<tr><td class="sf-empty" colspan="6">暂无{{ $type==='all' ? '' : $filters[$type] }}转发日志</td></tr>
 @endforelse
 </tbody></table></div>
 @endif
