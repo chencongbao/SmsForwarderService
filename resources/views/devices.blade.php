@@ -12,7 +12,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices .sf-filters{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:0 0 14px;color:#52647c}
 #sf-devices .sf-filters a{padding:5px 12px;border-radius:6px;color:inherit}
 #sf-devices .sf-filters a:hover,#sf-devices .sf-filters [aria-current]{background:#eef2ff;color:#354eaf}
-#sf-devices .sf-receipts td.sf-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:#334960}
+#sf-devices .sf-receipts td.sf-body{border-top:0;padding-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:#334960}
 #sf-devices nav{margin:16px 0;border-bottom:1px solid #dfe6ed}
 #sf-devices nav a{padding:8px 12px;color:inherit}
 #sf-devices nav [aria-current]{color:#5063ad;border-bottom:2px solid;font-weight:600}
@@ -147,7 +147,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 @endforeach
 </div>
 <div class="table-responsive"><table class="table table-hover sf-receipts">
-<thead><tr><th>正文内容</th></tr></thead>
+<thead><tr><th>接收时间</th><th>类型</th><th>来源</th><th>状态</th></tr></thead>
 <tbody>
 @forelse($rows as $row)
 @php
@@ -157,9 +157,15 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
         $body = "Transaction success for Rs {$fields['amount']} from **** on {$fields['time']} Remark: ****, RRN {$fields['rrn']} Customer Care:**** KBL";
     }
 @endphp
-<tr><td class="sf-body">{{ $body === '' ? '历史记录未保存正文' : $body }}</td></tr>
+<tr>
+<td>{{ $row->created_at }}</td>
+<td>{{ $filters[$row->type] }}</td>
+<td class="sf-text">{{ $row->data['source'] ?? '—' }}</td>
+<td>{{ ['sent'=>'发送成功','failed'=>'发送失败','archived'=>'已归档','unknown'=>'未知'][$row->data['delivery'] ?? ''] ?? '已接收' }}</td>
+</tr>
+<tr><td colspan="4" class="sf-body">{{ $body === '' ? '历史记录未保存正文' : $body }}</td></tr>
 @empty
-<tr><td class="sf-empty">暂无{{ $type==='all' ? '' : $filters[$type] }}转发日志</td></tr>
+<tr><td class="sf-empty" colspan="4">暂无{{ $type==='all' ? '' : $filters[$type] }}转发日志</td></tr>
 @endforelse
 </tbody></table></div>
 @endif

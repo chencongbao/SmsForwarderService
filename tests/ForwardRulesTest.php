@@ -63,7 +63,7 @@ class ForwardRulesTest extends TestCase
         $this->assertStringNotContainsString('短信甲', $render($params+['type'=>'notification']));
         $sms = $render($params+['type'=>'sms']);
         $this->assertStringContainsString('短信甲', $sms);
-        $this->assertStringNotContainsString('&lt;test&gt;', $sms);
+        $this->assertStringContainsString('&lt;test&gt;', $sms);
         $this->assertStringContainsString('短信甲&lt;body&gt;', $sms);
         $this->assertStringNotContainsString('短信乙', $sms);
         $this->assertStringNotContainsString('应用甲', $sms);

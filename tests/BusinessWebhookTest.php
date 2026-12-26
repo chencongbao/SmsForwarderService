@@ -84,7 +84,7 @@ final class BusinessWebhookTest extends TestCase
         $this->assertSame('abc123456',json_decode(Crypt::decryptString($stored),true)['fields']['rrn']);
     }
 
-    public function test_body_only_for_sms_notifications_and_historical_logs(): void
+    public function test_log_metadata_and_body_for_sms_notifications_and_historical_logs(): void
     {
         $this->sync();
         $notification=$this->notification();
@@ -101,8 +101,8 @@ final class BusinessWebhookTest extends TestCase
         foreach (['all','notification','sms'] as $type) {
             $html=$render($type);
             $this->assertStringContainsString('>应用</a>',$html);
-            $this->assertStringContainsString('<thead><tr><th>正文内容</th></tr></thead>',$html);
-            $this->assertSame($type === 'all' ? 2 : 1, substr_count($html, '<td class="sf-body">'.$notification['content'].'</td>'));
+            $this->assertStringContainsString('<thead><tr><th>接收时间</th><th>类型</th><th>来源</th><th>状态</th></tr></thead>',$html);
+            $this->assertSame($type === 'all' ? 2 : 1, substr_count($html, '<td colspan="4" class="sf-body">'.$notification['content'].'</td>'));
             $this->assertStringNotContainsString('@else',$html);
         }
         unset($record['content']);
