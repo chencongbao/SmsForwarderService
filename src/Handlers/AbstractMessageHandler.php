@@ -4,6 +4,7 @@ namespace Chencongbao\SmsForwarderService\Handlers;
 
 use Chencongbao\SmsForwarderService\{Hub, MessageDispatcher};
 use Illuminate\Support\Facades\{Crypt, DB};
+use Chencongbao\SmsForwarderService\Events\MessageReceived;
 use Ramsey\Uuid\Uuid;
 
 abstract class AbstractMessageHandler
@@ -36,6 +37,6 @@ abstract class AbstractMessageHandler
         DB::table('sfs_messages')->insert($key + ['type'=>$a['type'], 'created_at'=>now(),
             'payload'=>Crypt::encryptString(json_encode($a, JSON_THROW_ON_ERROR))]);
         Hub::audit('received.'.$a['type'], $device->id);
-        return [['delivery'=>'received'], null];
+        return [['delivery'=>'received'], new MessageReceived($device->id, $key['message_id'], $a)];
     }
 }

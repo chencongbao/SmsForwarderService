@@ -59,6 +59,6 @@ Laravel 调度器每五分钟运行一次 `php artisan sms-forwarder:versions`�
 
 ### FoneBiz 收款回传
 
-短信和通知使用 type 和 source 匹配来源，规则与请求均不携带 business 字段。content 为符合 KBL 模板的脱敏字符串。接收层校验格式，不生成业务字段，不发布 FoneBizReceiptReceived 事件。
+短信和通知使用 type 和 source 匹配来源，规则与请求均不携带 business 字段。content 为符合 KBL 模板的脱敏字符串。接收层校验格式，不生成业务字段，事务提交后发布 Events/MessageReceived。deviceId 取自已认证设备，storageId 对应入库记录，message 包含客户端 message_id 和已脱敏正文。监听器失败只记审计，不自动重试。
 
 每次有效请求单独归档。received 仅表示接收成功，后续业务处理由宿主负责。

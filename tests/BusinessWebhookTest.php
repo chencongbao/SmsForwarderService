@@ -2,6 +2,7 @@
 namespace Chencongbao\SmsForwarderService\Tests;
 
 use Chencongbao\SmsForwarderService\{Dashboard,DeviceProfile,Events\FoneBizReceiptReceived,Install};
+use Chencongbao\SmsForwarderService\Events\MessageReceived;
 use Illuminate\Support\Facades\{DB,Crypt};
 use Illuminate\Support\Str;
 use PHPUnit\Framework\TestCase;
@@ -62,6 +63,10 @@ final class BusinessWebhookTest extends TestCase
         $this->assertSame([],array_column($cfg['rules'],'business'));
         $this->assertArrayNotHasKey('channels',$cfg['policy']);
         $this->assertArrayNotHasKey('channel_settings',$cfg);
+        $messages = [];
+        app('events')->listen(MessageReceived::class, function ($event) use (&$messages) {
+            $messages[] = [$event, DB::transactionLevel()];
+        });
         $events=[];
         app('events')->listen(FoneBizReceiptReceived::class,function($event)use(&$events){$events[]=$event;});
         $this->assertSame('received',$this->post('webhook',$this->data)->getData(true)['delivery']);
@@ -74,6 +79,14 @@ final class BusinessWebhookTest extends TestCase
         $notification=$this->notification();
         $this->assertSame('received',$this->post('webhook',$notification)->getData(true)['delivery']);
         $this->assertSame([], $events);
+        $this->assertCount(6, $messages);
+        foreach ($messages as [$event, $depth]) {
+            $this->assertSame(0, $depth);
+            $this->assertSame($this->id, $event->deviceId);
+            $this->assertTrue(DB::table('sfs_messages')->where('message_id', $event->storageId)->exists());
+            $this->assertArrayNotHasKey('fields', $event->message);
+        }
+        $this->assertSame($notification['message_id'], $messages[5][0]->message['message_id']);
         $this->assertSame(6,DB::table('sfs_messages')->count());
         $stored=DB::table('sfs_messages')->value('payload');
         $this->assertStringNotContainsString('abc123456',$stored);
@@ -111,12 +124,15 @@ final class BusinessWebhookTest extends TestCase
     public function test_rejects_invalid_or_unmasked_text_without_storage(): void
     {
         $this->sync();
+        $emitted = false;
+        app('events')->listen(MessageReceived::class, function () use (&$emitted) { $emitted = true; });
         foreach (['from ****'=>'from 9801234567','Remark: ****'=>'Remark: 123456','Care:****'=>'Care:01-1234567',
             '100.12'=>'0.00','2026-12-25'=>'2026-02-29','12:30:59'=>'24:00:00','abc123456'=>'abc','KBL'=>"KBL\nOTP 123456"] as $from=>$to) {
             $bad=$this->data;
             $bad['content']=str_replace($from,$to,$bad['content']);
             $this->assertSame(422,$this->post('webhook',$bad)->status());
         }
+        $this->assertFalse($emitted);
         $this->assertSame(0,DB::table('sfs_messages')->count());
     }
 
