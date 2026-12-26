@@ -32,11 +32,12 @@ abstract class AbstractMessageHandler
                 && $b['source'] === $a['source']);
         abort_unless($binding, 403);
         $a['fields'] = $this->parse($a['content']);
-        unset($a['content']);
+        if ($a['type'] !== 'notification') unset($a['content']);
         // Each authenticated delivery gets a separate storage ID, even for the same RRN.
         $key = ['device_id'=>$device->id, 'message_id'=>Uuid::uuid4()->toString()];
         DB::table('sfs_messages')->insert($key + ['type'=>$a['type'], 'created_at'=>now(),
             'payload'=>Crypt::encryptString(json_encode($a, JSON_THROW_ON_ERROR))]);
+        unset($a['content']); // Keep notification text local to the encrypted device log.
         Hub::audit('received.'.$a['business'], $device->id);
         return [['delivery'=>'received'], $this->event($device->id,$a)];
     }

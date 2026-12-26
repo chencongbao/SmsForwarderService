@@ -13,6 +13,8 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices .sf-filters a{padding:5px 12px;border-radius:6px;color:inherit}
 #sf-devices .sf-filters a:hover,#sf-devices .sf-filters [aria-current]{background:#eef2ff;color:#354eaf}
 #sf-devices .sf-receipts td{vertical-align:middle;white-space:nowrap}
+#sf-devices .sf-receipts td.sf-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;padding-top:6px;border-top:0;color:#334960}
+#sf-devices .sf-body strong{color:#5063ad;margin-right:12px;font-weight:500}
 #sf-devices .sf-receipts td.sf-text{white-space:normal;overflow-wrap:anywhere;max-width:320px}
 #sf-devices nav{margin:16px 0;border-bottom:1px solid #dfe6ed}
 #sf-devices nav a{padding:8px 12px;color:inherit}
@@ -133,7 +135,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 <thead><tr><th>发生时间</th><th>类型</th><th>处理结果</th><th>上报时间</th></tr></thead>
 <tbody>
 @forelse($rows as $row)
-<tr><td>{{ $row->occurred_at }}</td><td>{{ $row->type==='sms'?'短信':'应用通知' }}</td>
+<tr><td>{{ $row->occurred_at }}</td><td>{{ $row->type==='sms'?'短信':'应用' }}</td>
 <td class="sf-text">{{ \Chencongbao\SmsForwarderService\ForwardDiagnostics::RESULTS[$row->outcome] ?? '未知' }}</td>
 <td>{{ $row->created_at }}</td></tr>
 @empty
@@ -160,7 +162,9 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 <td>{{ $fields['rrn'] ?? '—' }}</td>
 <td>{{ ['sent'=>'发送成功','failed'=>'发送失败','archived'=>'已归档','unknown'=>'未知'][$row->data['delivery'] ?? ''] ?? '已接收' }}</td>
 </tr>
-@if(!isset($fields['amount']) && (!empty($row->data['title']) || !empty($row->data['content'])))
+@if($row->type==='notification' && isset($fields['amount']))
+<tr><td colspan="6" class="sf-body">@if(!empty($row->data['content']))<strong>通知内容（已脱敏）</strong>{{ $row->data['content'] }}@elseif(($row->data['business'] ?? '')==='fonebiz' && isset($fields['time'],$fields['rrn']))<strong>历史回执（按字段还原）</strong>Transaction success for Rs {{ $fields['amount'] }} from **** on {{ $fields['time'] }} Remark: ****, RRN {{ $fields['rrn'] }} Customer Care:**** KBL@else历史记录未保存正文@endif</td></tr>
+@elseif(!isset($fields['amount']) && (!empty($row->data['title']) || !empty($row->data['content'])))
 <tr><td colspan="6" class="sf-text"><strong>{{ $row->data['title'] ?? '' }}</strong> {{ $row->data['content'] ?? '' }}</td></tr>
 @endif
 @empty

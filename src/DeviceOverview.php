@@ -11,7 +11,7 @@ final class DeviceOverview
 {
     public static function render(Request $request, bool $snapshot = false): string|array
     {
-        $filters = ['all'=>'全部', 'sms'=>'短信', 'notification'=>'应用通知'];
+        $filters = ['all'=>'全部', 'sms'=>'短信', 'notification'=>'应用'];
         $tabs = ['all' => '转发日志', 'diagnostics' => '诊断', 'runlog' => '运行日志'];
         $type = $request->query('type', 'all');
         if ($type === 'call') $type = 'sms'; // Legacy device log links.

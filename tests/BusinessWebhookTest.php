@@ -84,6 +84,34 @@ final class BusinessWebhookTest extends TestCase
         $this->assertSame('abc123456',json_decode(Crypt::decryptString($stored),true)['fields']['rrn']);
     }
 
+    public function test_notification_text_visible_for_new_and_historical_logs(): void
+    {
+        $this->sync();
+        $notification=$this->notification();
+        $this->assertSame(200,$this->post('webhook',$notification)->status());
+        $this->assertSame(200,$this->post('webhook',$this->data)->status());
+        $rows=DB::table('sfs_messages');
+        $encrypted=(clone $rows)->where('type','notification')->value('payload');
+        $this->assertStringNotContainsString('Transaction success',$encrypted);
+        $record=json_decode(Crypt::decryptString($encrypted),true);
+        $this->assertSame($notification['content'],$record['content']);
+        $this->assertArrayNotHasKey('content',json_decode(Crypt::decryptString((clone $rows)->where('type','sms')->value('payload')),true));
+        $render=fn($type)=>\Chencongbao\SmsForwarderService\DeviceOverview::render(
+            \Illuminate\Http\Request::create('/devices','GET',['device'=>$this->id,'type'=>$type]));
+        foreach (['all','notification'] as $type) {
+            $html=$render($type);
+            $this->assertStringContainsString('>应用</a>',$html);
+            $this->assertStringContainsString('<td>应用</td>',$html);
+            $this->assertStringContainsString('通知内容（已脱敏）',$html);
+            $this->assertStringContainsString($notification['content'],$html);
+        }
+        $this->assertStringNotContainsString($notification['content'],$render('sms'));
+        unset($record['content']);
+        $rows->where('type','notification')->update(['payload'=>Crypt::encryptString(json_encode($record))]);
+        $this->assertStringContainsString('历史回执（按字段还原）',$render('notification'));
+        $this->assertStringContainsString($notification['content'],$render('notification'));
+    }
+
     public function test_rejects_invalid_or_unmasked_text_without_storage(): void
     {
         $this->sync();
