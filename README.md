@@ -32,7 +32,7 @@ Laravel 9 / PHP 8.1+ / Dcat Admin 2。独立 Composer 包，不依赖支付模�
 
 沿用 X-Protocol 2。每次请求使用新 UUID 作为 X-Nonce，X-Time 容差 300 秒。按路径、设备、时间和 nonce 绑定附加认证数据，使用分离的请求和响应密钥进行 AES-256-GCM 加密，使用 HMAC-SHA256 验证请求签名。设备撤销、版本不符或未授权时拒收。服务器用 Laravel Crypt 加密保存回执，日志查询只允许管理员访问。
 
-Hub 验证传输安全，MessageDispatcher 按消息类型校验卡槽后交给统一接收器。处理器校验授权、来源和脱敏格式后加密保存消息。
+Hub 验证传输安全，MessageDispatcher 按消息类型校验卡槽后交给统一接收器。处理器校验授权、来源和基础字段后加密保存消息。
 
 ## 测试与回退
 
@@ -59,6 +59,6 @@ Laravel 调度器每五分钟运行一次 `php artisan sms-forwarder:versions`�
 
 ### FoneBiz 收款回传
 
-短信和通知使用 type 和 source 匹配来源，规则与请求均不携带 business 字段。content 为符合 KBL 模板的脱敏字符串。接收层校验格式，不生成业务字段，事务提交后发布 Events/MessageReceived。deviceId 取自已认证设备，storageId 对应入库记录，message 包含客户端 message_id 和已脱敏正文。监听器失败只记审计，不自动重试。
+短信和通知使用 type 和 source 匹配来源，规则与请求均不携带 business 字段。content 为必填字符串，最多 256 个字符。发送端负责脱敏，业务格式由宿主监听器判断，接收层不生成业务字段，事务提交后发布 Events/MessageReceived。deviceId 取自已认证设备，storageId 对应入库记录，message 包含客户端 message_id 和上报正文。监听器失败只记审计，不自动重试。
 
 每次有效请求单独归档。received 仅表示接收成功，后续业务处理由宿主负责。

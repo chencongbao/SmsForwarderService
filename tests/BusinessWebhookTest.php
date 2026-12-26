@@ -121,19 +121,22 @@ final class BusinessWebhookTest extends TestCase
         $this->assertStringContainsString($notification['content'],$render('notification'));
     }
 
-    public function test_rejects_invalid_or_unmasked_text_without_storage(): void
+    public function test_forwarding_is_independent_of_business_format(): void
     {
         $this->sync();
-        $emitted = false;
-        app('events')->listen(MessageReceived::class, function () use (&$emitted) { $emitted = true; });
-        foreach (['from ****'=>'from 9801234567','Remark: ****'=>'Remark: 123456','Care:****'=>'Care:01-1234567',
-            '100.12'=>'0.00','2026-12-25'=>'2026-02-29','12:30:59'=>'24:00:00','abc123456'=>'abc','KBL'=>"KBL\nOTP 123456"] as $from=>$to) {
-            $bad=$this->data;
-            $bad['content']=str_replace($from,$to,$bad['content']);
-            $this->assertSame(422,$this->post('webhook',$bad)->status());
+        $received = [];
+        app('events')->listen(MessageReceived::class, function ($event) use (&$received) {
+            $received[] = $event->message['content'];
+        });
+        foreach ([$this->data, $this->notification()] as $message) {
+            $message['content'] = 'Ordinary '.$message['type'].' message';
+            $this->assertSame(200, $this->post('webhook', $message)->status());
+            $payload = DB::table('sfs_messages')->latest('id')->value('payload');
+            $this->assertStringNotContainsString($message['content'], $payload);
+            $this->assertSame($message['content'], json_decode(Crypt::decryptString($payload), true)['content']);
         }
-        $this->assertFalse($emitted);
-        $this->assertSame(0,DB::table('sfs_messages')->count());
+        $this->assertSame(['Ordinary sms message', 'Ordinary notification message'], $received);
+        $this->assertSame(2, DB::table('sfs_messages')->count());
     }
 
     public function test_rejects_tampering_replay_disabled_and_unaccepted(): void
@@ -146,7 +149,7 @@ final class BusinessWebhookTest extends TestCase
         $this->assertSame(409,$this->post('webhook',$this->data,$nonce)->status());
         foreach ([['source'=>'other'],['revision'=>1]] as $bad)
             $this->assertSame(403,$this->post('webhook',array_replace_recursive($this->data,$bad))->status());
-        foreach ([['content'=>'private'],['business'=>'other'],['content'=>['raw'=>'private']],
+        foreach ([['content'=>''],['content'=>str_repeat('a',257)],['business'=>'other'],['content'=>['raw'=>'private']],
             ['content'=>['amount'=>'0.00']],['slot'=>'1'],['type'=>'notification'],
             ['content'=>['business'=>'unknown']],['fields'=>[]],['type'=>'other']] as $bad)
             $this->assertSame(422,$this->post('webhook',array_replace_recursive($this->data,$bad))->status());
