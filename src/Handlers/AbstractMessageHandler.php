@@ -23,7 +23,7 @@ abstract class AbstractMessageHandler
             'source'=>'required|string|max:160', 'slot'=>'required|integer|min:-1',
             'received_at'=>'required|integer|min:1', 'content'=>'required|string|max:256',
         ];
-        bob_send_system_notice(['conetent'=>$data['content']]);
+        logger("bbb",['conetent'=>$data['content']]);
         abort_if(array_diff_key($data, $schema), 422);
         $a = Hub::validate($data, $schema);
         abort_unless(is_int($a['received_at']) && $a['received_at'] <= time()+300, 422);
