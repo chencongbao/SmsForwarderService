@@ -27,7 +27,7 @@ final class BusinessWebhookTest extends TestCase
             'sms_sources'=>['00123'],'notification_sources'=>['test.wallet']]])]);
         DB::table('sfs_devices')->update(['revision'=>2]);
         $this->data=['type'=>'sms','message_id'=>(string) Str::uuid(),'revision'=>2,
-            'received_at'=>time(),'source'=>'00123','slot'=>1,'business'=>'fonebiz',
+            'received_at'=>time(),'source'=>'00123','slot'=>1,
             'content'=>'Transaction success for Rs 100.12 from **** on 2026-12-25 12:30:59 Remark: ****, RRN abc123456 Customer Care:**** KBL'];
     }
 
@@ -57,7 +57,9 @@ final class BusinessWebhookTest extends TestCase
     {
         $cfg=$this->sync();
         $this->assertTrue($cfg['enabled']);
+        $this->assertSame('forwarder-v1',$cfg['policy']['protocol']);
         $this->assertCount(2,$cfg['rules']);
+        $this->assertSame([],array_column($cfg['rules'],'business'));
         $this->assertArrayNotHasKey('channels',$cfg['policy']);
         $this->assertArrayNotHasKey('channel_settings',$cfg);
         $events=[];
@@ -71,17 +73,11 @@ final class BusinessWebhookTest extends TestCase
         }
         $notification=$this->notification();
         $this->assertSame('received',$this->post('webhook',$notification)->getData(true)['delivery']);
-        $this->assertCount(6,$events);
-        foreach ($events as $event) {
-            $this->assertArrayNotHasKey('content',$event->receipt);
-            $this->assertSame(['amount'=>'100.12','currency'=>'NPR','event'=>'transaction_success',
-                'rrn'=>'abc123456','time'=>'2026-12-25 12:30:59'],$event->receipt['fields']);
-        }
-        $this->assertArrayNotHasKey('payee',$events[0]->receipt);
+        $this->assertSame([], $events);
         $this->assertSame(6,DB::table('sfs_messages')->count());
         $stored=DB::table('sfs_messages')->value('payload');
         $this->assertStringNotContainsString('abc123456',$stored);
-        $this->assertSame('abc123456',json_decode(Crypt::decryptString($stored),true)['fields']['rrn']);
+        $this->assertArrayNotHasKey('fields',json_decode(Crypt::decryptString($stored),true));
     }
 
     public function test_log_metadata_and_body_for_sms_notifications_and_historical_logs(): void
@@ -95,17 +91,18 @@ final class BusinessWebhookTest extends TestCase
         $this->assertStringNotContainsString('Transaction success',$encrypted);
         $record=json_decode(Crypt::decryptString($encrypted),true);
         $this->assertSame($notification['content'],$record['content']);
-        $this->assertArrayNotHasKey('content',json_decode(Crypt::decryptString((clone $rows)->where('type','sms')->value('payload')),true));
+        $this->assertSame($this->data['content'],json_decode(Crypt::decryptString((clone $rows)->where('type','sms')->value('payload')),true)['content']);
         $render=fn($type)=>\Chencongbao\SmsForwarderService\DeviceOverview::render(
             \Illuminate\Http\Request::create('/devices','GET',['device'=>$this->id,'type'=>$type]));
         foreach (['all','notification','sms'] as $type) {
             $html=$render($type);
             $this->assertStringContainsString('>应用</a>',$html);
-            $this->assertStringContainsString('<thead><tr><th>接收时间</th><th>类型</th><th>来源</th><th>状态</th></tr></thead>',$html);
-            $this->assertSame($type === 'all' ? 2 : 1, substr_count($html, '<td colspan="4" class="sf-body">'.$notification['content'].'</td>'));
+            $this->assertStringContainsString('<thead><tr><th>接收时间</th><th>类型</th><th>来源</th></tr></thead>',$html);
+            $this->assertSame($type === 'all' ? 2 : 1, substr_count($html, '<td colspan="3" class="sf-body">'.$notification['content'].'</td>'));
             $this->assertStringNotContainsString('@else',$html);
         }
         unset($record['content']);
+        $record['fields']=['amount'=>'100.12','time'=>'2026-12-25 12:30:59','rrn'=>'abc123456'];
         $rows->where('type','notification')->update(['payload'=>Crypt::encryptString(json_encode($record))]);
         $this->assertStringNotContainsString('历史回执（按字段还原）',$render('notification'));
         $this->assertStringContainsString($notification['content'],$render('notification'));

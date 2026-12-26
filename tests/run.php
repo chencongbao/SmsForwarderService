@@ -165,7 +165,7 @@ try {
 } catch (HttpExceptionInterface $e) {
     check($e->getStatusCode() === 409, 'reject stale edit');
 }
-$msg = ['message_id' => (string) Str::uuid(), 'source'=>'10001','business'=>'fonebiz','slot'=>0,
+$msg = ['message_id' => (string) Str::uuid(), 'source'=>'10001','slot'=>0,
     'content'=>'Transaction success for Rs 42.00 from **** on 2026-12-25 12:31:00 Remark: ****, RRN sampleRRN Customer Care:**** KBL', 'type' => 'sms', 'received_at' => time(), 'revision' => 3];
 check(callApi('webhook', $msg)->status() === 403, 'phone confirmation required');
 $beat['accepted'] = 3;
@@ -187,7 +187,7 @@ check(callApi('diagnostics',$eventsBatch)->status() === 403, 'diagnostics requir
 DB::table('sfs_devices')->update(['last_seen' => now()->subHours(2)]);
 (new Maintain)->handle();
 (new Maintain)->handle();
-check($events === [Events\DeviceOnline::class, Events\FoneBizReceiptReceived::class, Events\FoneBizReceiptReceived::class, Events\FoneBizReceiptReceived::class, Events\DeviceOffline::class], 'events once per transition');
+check($events === [Events\DeviceOnline::class, Events\DeviceOffline::class], 'events once per transition');
 Dashboard::change('devices', ['id' => $id, 'action' => 'revoke'], 'admin');
 check(callApi('heartbeat', $beat)->status() === 401, 'revocation');
 DB::table('sfs_settings')->where('id',1)->update(['registration'=>false]);

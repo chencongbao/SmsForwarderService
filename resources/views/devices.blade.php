@@ -147,13 +147,13 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 @endforeach
 </div>
 <div class="table-responsive"><table class="table table-hover sf-receipts">
-<thead><tr><th>接收时间</th><th>类型</th><th>来源</th><th>状态</th></tr></thead>
+<thead><tr><th>接收时间</th><th>类型</th><th>来源</th></tr></thead>
 <tbody>
 @forelse($rows as $row)
 @php
     $body = $row->data['content'] ?? '';
     $fields = $row->data['fields'] ?? [];
-    if ($body === '' && ($row->data['business'] ?? '') === 'fonebiz' && isset($fields['amount'], $fields['time'], $fields['rrn'])) {
+    if ($body === '' && is_array($fields) && isset($fields['amount'], $fields['time'], $fields['rrn'])) {
         $body = "Transaction success for Rs {$fields['amount']} from **** on {$fields['time']} Remark: ****, RRN {$fields['rrn']} Customer Care:**** KBL";
     }
 @endphp
@@ -161,11 +161,10 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 <td>{{ $row->created_at }}</td>
 <td>{{ $filters[$row->type] }}</td>
 <td class="sf-text">{{ $row->data['source'] ?? '—' }}</td>
-<td>{{ ['sent'=>'发送成功','failed'=>'发送失败','archived'=>'已归档','unknown'=>'未知'][$row->data['delivery'] ?? ''] ?? '已接收' }}</td>
 </tr>
-<tr><td colspan="4" class="sf-body">{{ $body === '' ? '历史记录未保存正文' : $body }}</td></tr>
+<tr><td colspan="3" class="sf-body">{{ $body === '' ? '历史记录未保存正文' : $body }}</td></tr>
 @empty
-<tr><td class="sf-empty" colspan="4">暂无{{ $type==='all' ? '' : $filters[$type] }}转发日志</td></tr>
+<tr><td class="sf-empty" colspan="3">暂无{{ $type==='all' ? '' : $filters[$type] }}转发日志</td></tr>
 @endforelse
 </tbody></table></div>
 @endif

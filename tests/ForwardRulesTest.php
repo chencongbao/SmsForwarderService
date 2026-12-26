@@ -71,7 +71,7 @@ class ForwardRulesTest extends TestCase
         $this->assertSame($sms, $render($params+['type'=>'call']));
         for ($i=0;$i<30;$i++) {
             DB::table('sfs_messages')->insert(['device_id'=>$this->id,'message_id'=>(string) Str::uuid(),'type'=>'sms',
-                'payload'=>Crypt::encryptString(json_encode(['business'=>'fonebiz','source'=>'123','fields'=>[
+                'payload'=>Crypt::encryptString(json_encode(['source'=>'123','fields'=>[
                     'currency'=>'NPR','amount'=>'123.40','rrn'=>'REF12345']])), 'created_at'=>now()]);
         }
         $first=$render($params+['type'=>'sms']);

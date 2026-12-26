@@ -120,7 +120,7 @@ class Dashboard
             DB::table('sfs_settings')->where('id', 1)->update(['url' => $url, 'registration' => $r->boolean('registration')]);
             Hub::audit('settings', null, $actor);
         } else {
-            self::change($page, $r->only('id', 'action', 'code', 'sms', 'notification', 'enabled', 'name', 'slots', 'stamp', 'fonebiz'), $actor);
+            self::change($page, $r->only('id', 'action', 'code', 'sms', 'notification', 'enabled', 'name', 'slots', 'stamp'), $actor);
         }
 
         if ($page === 'devices' && $r->input('action') === 'edit' && $r->expectsJson()) {
