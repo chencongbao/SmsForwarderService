@@ -22,10 +22,11 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices .sf-list :is(td,th){box-sizing:border-box;border:1px solid #dfe6ef;padding:10px 8px;text-align:center;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
 #sf-devices .sf-list :is(th,td):first-child:not([colspan]){text-align:left;padding-left:15px}
 #sf-devices .sf-list th{white-space:nowrap;font-weight:600}
-#sf-devices .sf-list th:nth-child(2){width:10%}
+#sf-devices .sf-list th:nth-child(2){width:184px}
+#sf-devices .sf-list td:nth-child(2) code{display:inline-block;white-space:nowrap;font:13px ui-monospace,Menlo,Consolas,monospace}
 #sf-devices .sf-list th:nth-child(3){width:7%}
 #sf-devices .sf-list th:nth-child(4){width:8%}
-#sf-devices .sf-list th:nth-child(5){width:7%}
+#sf-devices .sf-list th:nth-child(5){width:132px}
 #sf-devices .sf-list th:nth-child(6){width:7%}
 #sf-devices .sf-list th:nth-child(7){width:12%}
 #sf-devices .sf-list th:nth-child(8){width:12%}
@@ -41,7 +42,7 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 #sf-devices .sf-actions-row{display:flex;align-items:center;justify-content:center;gap:6px}
 #sf-devices .sf-list td .sf-detail{white-space:nowrap;font:inherit;font-size:13px;line-height:1;cursor:pointer;background:white;border:1px solid #d4dff0;border-radius:5px;padding:0 8px;height:30px;box-sizing:border-box;text-decoration:none}
 #sf-devices .sf-list td .sf-detail:is(:hover,:focus-visible){border-color:#7289cf;background:#edf2ff;color:#314a9b}
-#sf-devices .sf-charge{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-variant-numeric:tabular-nums}
+#sf-devices .sf-charge{display:inline-flex;white-space:nowrap;align-items:center;gap:8px;font-size:13px;font-variant-numeric:tabular-nums}
 #sf-devices .sf-charge i{display:block;width:54px;height:6px;background:#e6ebf2;border-radius:4px;overflow:hidden}
 #sf-devices .sf-charge i:before{content:"";display:block;width:var(--level);height:100%;border-radius:inherit;background:#21a47c}
 #sf-devices .sf-charge.low i:before{background:#db4a51}
