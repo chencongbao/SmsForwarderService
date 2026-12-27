@@ -4,7 +4,7 @@
 #sf-versions h3{font-size:17px;font-weight:600;margin:0}
 #sf-versions .sv-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #sf-versions .sv-form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#sf-versions .sv-form select{width:auto;max-width:100%}
+#sf-versions .sv-form input[type=url]{flex:1 1 320px;min-width:0;height:36px;font-size:14px}
 #sf-versions small{display:block;color:#597086;font-size:13px;margin:8px 0}
 #sf-versions .sv-entry{border-top:1px solid #edf1f6;margin-top:12px;padding-top:12px;overflow-wrap:anywhere}
 #sf-versions progress{width:100%;height:10px;accent-color:#5063ad}
@@ -27,18 +27,14 @@
 @endif
 </form>
 </div>
-<small>每 5 分钟同步公开正式版。手机启动时检查一次，也可手动检查。暂停期间继续同步，手机不提示更新。</small>
-<form method="post" action="{{ admin_url('sms-forwarder/versions') }}" class="sv-form">
+<form method="post" action="{{ admin_url('sms-forwarder/versions') }}" class="sv-form mt-2">
 @csrf
 <input type="hidden" name="revision" value="{{ $row->version_revision }}">
 <input type="hidden" name="action" value="sync">
-<label for="sv-origin">分发平台</label>
-<select id="sv-origin" class="form-control" name="origin" required>
-@foreach($origins as $origin)
-<option value="{{ $origin }}" @selected($origin===$catalog['origin'])>{{ $origin }}</option>
-@endforeach
-</select>
-<button class="btn btn-primary">刷新版本</button>
+<label for="sv-product" class="mb-0">产品页地址</label>
+<input id="sv-product" class="form-control" name="product_url" type="url" required maxlength="350"
+       placeholder="请输入产品页地址" value="{{ $address }}">
+<button class="btn btn-primary">保存</button>
 </form>
 <small>最近同步 {{ $catalog['attempt'] ?? '等待首次同步' }} · {{ isset($catalog['error']) ? '同步失败' : (isset($catalog['latest']) ? '同步成功' : '待同步') }}</small>
 @if(isset($catalog['error']))

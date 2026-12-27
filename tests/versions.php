@@ -42,7 +42,9 @@ Http::fake([
     $other.'/api/products/'.Versions::PRODUCT=>Http::response($alternate),
     Versions::DOMAIN.'/api/products/'.Versions::PRODUCT=>Http::sequence()
         ->push($response)->push($response)->push('Forbidden',403)->push($empty)->push($response)->push($response)
-        ->push($newRelease)->push("Unavailable",503)->push($empty),
+        ->push($newRelease)->push("Unavailable",503)->push($empty)
+        ->push($response)
+        ->push($response)->push($newRelease)->push($newRelease),
 ]);
 $checkUpdate = ['package'=>Versions::PACKAGE,'build'=>300056];
 $offer = fn()=>Versions::check($id,$checkUpdate)['update'];
@@ -67,9 +69,9 @@ Versions::scheduledSync();
 check($offer()===null && str_contains(Versions::render(),'HTTP 403'),'failure suspends stale offer');
 Versions::scheduledSync();
 check($offer()===null && str_contains(Versions::render(),'暂无兼容'),'withdrawn release removed');
-Versions::save(['action'=>'sync','revision'=>2],1);
+Versions::save(['action'=>'sync','product_url'=>Versions::DOMAIN.'/products/'.Versions::PRODUCT,'revision'=>2],1);
 check($offer()['build']===300057,'manual refresh restores offer');
-$syncOther = ['action'=>'sync','origin'=>$other,'revision'=>3];
+$syncOther = ['action'=>'sync','product_url'=>$other.'/products/'.Versions::PRODUCT,'revision'=>3];
 try {
     Versions::save($syncOther,1);
     check(false,'untrusted server');
@@ -107,3 +109,23 @@ Versions::save(['action'=>'pause','revision'=>5],1);
 check(callApi('update',$manual)->getData()->update===null && count(Http::recorded())===$count+2,'pause blocks live checks');
 Versions::save(['action'=>'resume','revision'=>6],1);
 check(callApi('update',$manual)->getData()->update===null && $offer()===null,'manual check respects withdrawal');
+
+$pageUrl = Versions::DOMAIN.'/products/luckypay-forwarder';
+$legacyVersionCatalog = json_decode($table->value('version_catalog'),true);
+$legacyVersionCatalog['download_url'] = Versions::DOMAIN.'/d/rel_300052';
+$legacyVersionCatalog['latest'] = Versions::catalog($response,Versions::PRODUCT)['latest'];
+$table->update(['version_catalog'=>json_encode($legacyVersionCatalog)]);
+check($offer()===null && str_contains(Versions::render(),$pageUrl),'legacy fixed URL no longer served');
+Versions::scheduledSync();
+check($offer()['build']===300057 && !isset(json_decode($table->value('version_catalog'),true)['download_url']),'scheduled migration to product');
+foreach ([Versions::DOMAIN,Versions::DOMAIN.'/d/rel_demo',Versions::DOMAIN.'/products/another-app'] as $badLink) {
+    try {
+        Versions::save(['action'=>'sync','revision'=>7,'product_url'=>$badLink],1);
+        check(false,'invalid product accepted');
+    } catch (ValidationException $e) { check($offer()['build']===300057,'non-product rejected without changing configuration'); }
+}
+Versions::save(['action'=>'sync','revision'=>7,'product_url'=>$pageUrl],1);
+check($offer()['build']===300057 && str_contains(Versions::render(),$pageUrl),'product page replaces pinned release');
+Versions::scheduledSync();
+check($offer()['build']===300070 && str_contains(Versions::render(),$pageUrl),'product page tracks latest build');
+check(Versions::check($id,$manual)['update']['build']===300070 && $offer()['download_url']===Versions::DOMAIN.'/d/rel_demo','product page resolves APK for mobile');

@@ -197,7 +197,7 @@ DB::table('sfs_settings')->where('id',1)->update(['registration'=>true]);
 $app['router']->getRoutes()->refreshNameLookups();
 foreach (Install::PAGES as $page => $name) {
     if ($page === 'versions') {
-        check(str_contains(\Chencongbao\SmsForwarderService\Versions::render(),'刷新版本'),'versions menu');
+        check(str_contains(\Chencongbao\SmsForwarderService\Versions::render(),'产品页地址'),'versions menu');
         continue;
     }
     if ($page === 'enhanced') {

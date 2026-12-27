@@ -110,6 +110,9 @@ final class Versions
         // Preserve an existing pause when migrating away from manual offers.
         $catalog['paused'] ??= !empty($catalog) && !$row->version_offer;
         $catalog['origin'] ??= self::DOMAIN;
+        // A formerly pinned catalog is incomplete. Wait for a fresh product sync.
+        if (!empty($catalog['download_url'])) unset($catalog['latest']);
+        unset($catalog['download_url']);
         return $catalog;
     }
 
@@ -117,22 +120,21 @@ final class Versions
     {
         if (!\Illuminate\Support\Facades\Schema::hasColumn('sfs_settings','version_catalog')) return;
         $row = DB::table('sfs_settings')->where('id',1)->first();
-        if ($row) self::refresh($row, self::settings($row)['origin'], null);
+        if ($row) self::refresh($row, self::settings($row)['origin']);
     }
 
-    private static function refresh(object $row, string $origin, ?int $actor): void
+    private static function refresh(object $row, string $origin): void
     {
         $old = self::settings($row);
         try {
             $fresh = self::fetch(self::productKey(self::PRODUCT, $origin), $origin);
         } catch (ValidationException $e) {
-            if ($actor !== null && $origin !== $old['origin']) throw $e;
             $fresh = $old;
             $fresh['error'] = $e->validator->errors()->first();
         }
         $fresh['attempt'] = now()->toDateTimeString();
         $fresh['paused'] = $old['paused'];
-        self::store($row, $fresh, 'sync', $actor);
+        self::store($row, $fresh, 'sync', null);
     }
 
     private static function store(object $row, array $catalog, string $action, ?int $actor): void
@@ -156,12 +158,20 @@ final class Versions
     public static function save(array $input, int $actor): void
     {
         $a = Hub::validate($input, ['action'=>'required|in:sync,pause,resume','revision'=>'required|integer|min:0',
-            'origin'=>'sometimes|string|max:261']);
+            'product_url'=>'required_if:action,sync|string|max:350']);
         $row = DB::table('sfs_settings')->where('id',1)->first();
         if ($row->version_revision != $a['revision']) self::fail('版本配置已变更，请刷新页面。');
         $catalog = self::settings($row);
         if ($a['action'] === 'sync') {
-            self::refresh($row, $a['origin'] ?? $catalog['origin'], $actor);
+            $url = trim($a['product_url']);
+            if (!preg_match('~^(https://[a-z0-9.-]+)/products/([a-zA-Z0-9_-]+)/?$~D', $url, $matches)
+                || $matches[2] !== self::PRODUCT || !in_array($matches[1], self::origins(), true)) {
+                self::fail('请填写受信任分发平台的 LUCKYPAY 转发器产品页地址。');
+            }
+            $fresh = self::fetch(self::PRODUCT, $matches[1]);
+            $fresh['attempt'] = $fresh['at'];
+            $fresh['paused'] = $catalog['paused'];
+            self::store($row, $fresh, 'sync', $actor);
             return;
         }
         $catalog['paused'] = $a['action'] === 'pause';
@@ -214,7 +224,7 @@ final class Versions
     {
         $row = DB::table('sfs_settings')->where('id',1)->first();
         $catalog = self::settings($row);
-        $origins = self::origins();
+        $address = $catalog['origin'].'/products/'.self::PRODUCT;
         $counts = [];
         $unknown = 0;
         foreach ($catalog['latest'] ?? [] as $abi=>$release) {
@@ -228,6 +238,6 @@ final class Versions
             $counts[$version] = ($counts[$version] ?? 0) + $device->total;
         }
         arsort($counts);
-        return view('sfs::versions',compact('row','catalog','counts','unknown','origins'))->render();
+        return view('sfs::versions',compact('row','catalog','counts','unknown','address'))->render();
     }
 }
