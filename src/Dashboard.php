@@ -120,6 +120,11 @@ class Dashboard
             DB::table('sfs_settings')->where('id', 1)->update(['url' => $url, 'registration' => $r->boolean('registration')]);
             Hub::audit('settings', null, $actor);
         } else {
+            if ($page === 'devices' && in_array($r->input('action'), ['authorize','disable','delete_device'], true)) {
+                $result = self::deviceAction($r->only('id','action','stamp'), $actor);
+                if ($r->expectsJson()) return response()->json($result);
+                return redirect()->route('sfs.show', ['page'=>'devices'])->with('sf_device_notice', $result);
+            }
             self::change($page, $r->only('id', 'action', 'code', 'sms', 'notification', 'enabled', 'name', 'slots', 'stamp'), $actor);
         }
 
@@ -130,9 +135,24 @@ class Dashboard
         return redirect()->route('sfs.show', ['page' => $page]);
     }
 
-    public static function change(string $page, array $a, string $actor): void
+    public static function deviceAction(array $input, string $actor): array
     {
-        DB::transaction(function () use ($page, $a, $actor) {
+        try {
+            $message = self::change('devices', $input, $actor);
+            return ['ok'=>true, 'message'=>$message ?? '设备已删除'];
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            $message = match ($e->getStatusCode()) {
+                404 => '设备已移除或不可用。',
+                409 => '设备状态已变化，本次操作未执行。请核对最新记录后重新确认。',
+                default => throw $e,
+            };
+            return ['ok'=>false, 'message'=>$message];
+        }
+    }
+
+    public static function change(string $page, array $a, string $actor): ?string
+    {
+        return DB::transaction(function () use ($page, $a, $actor) {
             $q = DB::table('sfs_devices')->where('id', $a['id'] ?? '');
             if ($page === 'devices' && ($a['action'] ?? '') === 'delete_device') {
                 // Lock in the same order as device registration.
@@ -159,6 +179,11 @@ class Dashboard
                 }
                 return; // Skip the common audit write after deleting the device.
             } elseif ($page === 'devices' && in_array($action, ['authorize','disable'], true)) {
+                // 在行锁内判断目标状态。重复操作只提示，不修改版本或已有授权。
+                $target = $action === 'authorize' ? 'approved' : 'disabled';
+                if ($d->status === 'active' && $d->approval === $target) {
+                    return $action === 'authorize' ? '已授权' : '已禁用';
+                }
                 abort_unless($d->status === 'active' && (string)$d->revision === (string)($a['stamp'] ?? ''), 409);
                 $q->update(['enabled'=>$action === 'authorize', 'approval'=>$action === 'authorize' ? 'approved' : 'disabled',
                     'revision'=>$d->revision + 1, 'accepted'=>0, 'updated_at'=>now()]);
@@ -177,6 +202,11 @@ class Dashboard
                 abort(422);
             }
             Hub::audit($action, $d->id, $actor);
+            return match ($action) {
+                'authorize' => '已授权',
+                'disable' => '已禁用',
+                default => null,
+            };
         });
     }
 }

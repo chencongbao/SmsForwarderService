@@ -82,6 +82,8 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 </style>
 <div id="sf-devices" class="card"><div class="card-body">
 @if(!$device)
+@php $notice = session('sf_device_notice'); @endphp
+<div data-device-notice role="status" class="alert {{ !empty($notice['ok']) ? 'alert-success' : 'alert-warning' }}" @if(!$notice) hidden @endif>{{ $notice['message'] ?? '' }}</div>
 <div class="sf-tools">
 <div class="sf-filters" role="group" aria-label="筛选本页设备">
 @foreach(['全部','在线','异常','离线'] as $filter)

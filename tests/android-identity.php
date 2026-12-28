@@ -31,7 +31,16 @@ try {
 } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
     check($e->getStatusCode()===409 && $row($first)->approval==='pending','stale approval rejected');
 }
-Dashboard::change('devices',$approval,'admin');
+$stale = Dashboard::deviceAction(array_replace($approval,['stamp'=>$original->revision]),'admin');
+check(!$stale['ok'] && str_contains($stale['message'],'重新确认') && $row($first)->approval==='pending','stale request returns notice without approving');
+check(Dashboard::deviceAction($approval,'admin')===['ok'=>true,'message'=>'已授权'],'approval returns inline success');
+$revision = $row($first)->revision;
+check(Dashboard::deviceAction($approval,'admin')===['ok'=>true,'message'=>'已授权'] && $row($first)->revision===$revision,'repeat approval does not write another revision');
+foreach (['disable','delete_device'] as $action) {
+    $stale = Dashboard::deviceAction(array_replace($approval,['action'=>$action]),'admin');
+    check(!$stale['ok'] && $row($first)->revision===$revision && $row($first)->approval==='approved','stale '.$action.' leaves approved device unchanged');
+}
+check(str_contains($view([]),'data-device-notice') && str_contains($view([]),'sf-list-refresh'),'device action notice and refresh hook');
 check($row($first)->approval==='approved' && !$row($first)->accepted,'admin approval does not grant local permissions');
 check(secureTestRequest($first->id,$first->secret,'https://sms.test','heartbeat',['accepted'=>0])->status()===401,'previous installation cannot authenticate');
 check(secureTestRequest($linked->id,$linked->secret,'https://sms.test','heartbeat',['accepted'=>0])->status()===200,'approved installation authenticates');

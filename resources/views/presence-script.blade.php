@@ -5,6 +5,38 @@
     root.dataset.monitor = '1';
     const alerts = root.querySelector('[data-alerts]');
     const body = root.querySelector('.sf-list tbody');
+    const notice = root.querySelector('[data-device-notice]');
+    const submitting = new Set();
+    async function submitAction(endpoint, snapshot) {
+        const id = snapshot.get('id');
+        if (!root.isConnected || submitting.has(id)) return;
+        submitting.add(id);
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 15000);
+        let result;
+        try {
+            const response = await fetch(endpoint, {
+                method:'POST', body:snapshot, headers:{Accept:'application/json'}, signal:controller.signal
+            });
+            if (response.status === 409) {
+                result = {ok:false, message:'设备状态已变化，请核对最新记录后重新确认。'};
+            } else {
+                if (!response.ok || response.redirected) throw new Error();
+                result = await response.json();
+                if (typeof result.message !== 'string') throw new Error();
+            }
+        } catch {
+            result = {ok:false, message:'无法确认操作结果，请检查列表中的最新状态。'};
+        } finally {
+            clearTimeout(timeout);
+            submitting.delete(id);
+        }
+        if (!root.isConnected) return;
+        notice.textContent = result.message;
+        notice.className = result.ok ? 'alert alert-success' : 'alert alert-warning';
+        notice.hidden = false;
+        root.dispatchEvent(new Event('sf-list-refresh'));
+    }
     body.addEventListener('click', event => {
         const button = event.target.closest('form[data-device] button[name="action"]');
         if (!button) return;
@@ -28,19 +60,7 @@
         snapshot.set('action', action);
         const label = button.textContent.trim();
         Dcat.confirm('确认'+label+'？', message.innerHTML, () => {
-            if (!root.isConnected) return;
-            const post = document.createElement('form');
-            post.method = 'post';
-            post.action = form.getAttribute('action');
-            for (const [name,value] of snapshot) {
-                const input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = name;
-                input.value = value;
-                post.append(input);
-            }
-            document.body.append(post);
-            post.submit();
+            submitAction(form.getAttribute('action'), snapshot);
         }, null, {
             confirmButtonText: label,
             confirmButtonClass: action === 'delete_device' ? 'btn btn-danger' : 'btn btn-primary'
@@ -88,6 +108,11 @@
     render();
     reload.onclick = () => refresh(true);
     let lastRows, queued = false;
+    const onVisible = () => {
+        if (!root.isConnected) document.removeEventListener('visibilitychange', onVisible);
+        else if (!document.hidden) root.dispatchEvent(new Event('sf-list-refresh'));
+    };
+    document.addEventListener('visibilitychange', onVisible);
     root.addEventListener('sf-list-refresh', () => {
         if (reload.disabled) queued = true;
         else refresh();
