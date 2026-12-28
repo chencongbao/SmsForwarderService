@@ -69,6 +69,7 @@ $n = (string) Str::uuid();
 check(callApi('heartbeat', [], $n)->status() === 200 && callApi('heartbeat', [], $n)->status() === 409, 'reject replay');
 check(callApi('webhook', [])->status() === 403, 'pending blocked');
 check(callApi('heartbeat', [])->getData()->approval === 'pending', 'default pending after pairing');
+DB::table('sfs_settings')->where('id',1)->update(['version_catalog'=>'{"paused":true}']);
 foreach (['pending','disabled'] as $gate) {
     DB::table('sfs_devices')->where('id',$id)->update(['approval'=>$gate]);
     $blocked=callApi('heartbeat',['model'=>'Test','channel_settings'=>true])->getData();
@@ -77,6 +78,7 @@ foreach (['pending','disabled'] as $gate) {
     check(callApi('update',['package'=>'com.luckypay.forwarder','build'=>300066])->status()===200,$gate.' signed update');
     check(callApi('webhook',[])->status()===403 && callApi('diagnostics',[])->status()===403,$gate.' forwarding denied');
 }
+DB::table('sfs_settings')->where('id',1)->update(['version_catalog'=>null]);
 DB::table('sfs_devices')->where('id',$id)->update(['approval'=>'approved']);
 DB::table('sms_forwarding_config')->update(['settings'=>json_encode(['general'=>['sms'=>true,'notification'=>true,
     'sms_sources'=>['10001'],'notification_sources'=>['com.demo']]])]);
@@ -273,6 +275,7 @@ DB::table('sfs_messages')->update(['created_at' => now()->subDays(31)]);
 check(!DB::table('sfs_diagnostics')->exists(), 'expired diagnostics removed');
 check(!DB::table('sfs_run_logs')->where('created_at','<',now()->subDays(30))->exists(),'expired run logs removed');
 check(DB::table('sfs_messages')->count() === 0 && DB::table('sfs_logs')->count() > 0, 'retention independent of current logs');
+require __DIR__.'/android-identity.php';
 foreach (array_reverse(glob(__DIR__.'/../database/migrations/*.php')) as $file) {
     (require $file)->down();
 }

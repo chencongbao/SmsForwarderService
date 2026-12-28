@@ -3,7 +3,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Chencongbao\SmsForwarderService\Api;
 
-function connectTestDevice($seed) {
+function connectTestDevice($seed, $android = null) {
     $post=function($op,$data){
         return (new Api)->register(Request::create('https://sms.test/api/forwarder/register','POST',[],[],[],
           ['CONTENT_TYPE'=>'application/json','HTTP_X_PROTOCOL'=>'2'],json_encode($data)));
@@ -24,8 +24,12 @@ function connectTestDevice($seed) {
             OPENSSL_RAW_DATA,substr($data,0,12),substr($data,-16),$aad),true);
     };
     $aad="register\n".$hello['ticket'];
-    $body=$seal(['installation'=>$seed,'model'=>'Device test'],$aad)+['ticket'=>$hello['ticket']];
-    return (object)($open($post('register',$body),$aad)+['secret'=>bin2hex($root)]);
+    $data=['installation'=>$seed,'model'=>'Device test'];
+    if ($android !== null) $data['android_hash']=$android;
+    $body=$seal($data,$aad)+['ticket'=>$hello['ticket']];
+    $reply=$post('register',$body);
+    if ($android !== null && $reply->status() !== 200) return (object)['status'=>$reply->status()];
+    return (object)($open($reply,$aad)+['secret'=>bin2hex($root)]);
 }
 
 function secureTestRequest($id,$key,$origin,$op,$data,$nonce=null,$bad=false,$time=null){

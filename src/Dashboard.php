@@ -39,7 +39,7 @@ class Dashboard
         }
 
         if ($page === 'versions') {
-            return response($content->header(Install::PAGES[$page])->body(Versions::render())->render())
+            return response($content->header(Install::PAGES[$page])->body(Versions::openPage())->render())
                 ->header('Cache-Control','private, no-store');
         }
         if ($page === 'enhanced') {

@@ -116,11 +116,14 @@ final class Versions
         return $catalog;
     }
 
-    public static function scheduledSync(): void
+    public static function openPage(): string
     {
-        if (!\Illuminate\Support\Facades\Schema::hasColumn('sfs_settings','version_catalog')) return;
-        $row = DB::table('sfs_settings')->where('id',1)->first();
-        if ($row) self::refresh($row, self::settings($row)['origin']);
+        // 保存地址时已同步，表单提交后的跳转不重复请求分发平台。
+        if (!session('sf_version_saved') && !session('sf_version_error')) {
+            $row = DB::table('sfs_settings')->where('id', 1)->first();
+            if ($row) self::refresh($row, self::settings($row)['origin']);
+        }
+        return self::render();
     }
 
     private static function refresh(object $row, string $origin): void
@@ -184,7 +187,8 @@ final class Versions
             'manual'=>'sometimes|boolean']);
         $row = DB::table('sfs_settings')->where('id',1)->first();
         $catalog = self::settings($row);
-        if (!empty($a['manual']) && !$catalog['paused']) {
+        // 启动和手动检查都读取实时版本，不依赖管理员打开页面。
+        if (!$catalog['paused']) {
             $origin = $catalog['origin'];
             try {
                 $fresh = self::fetch(self::productKey(self::PRODUCT, $origin), $origin);

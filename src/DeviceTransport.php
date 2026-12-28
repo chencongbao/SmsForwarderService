@@ -41,28 +41,42 @@ final class DeviceTransport
         $aad = "register\n".$data['ticket'];
         $payload = json_decode(self::open($root,$data,$aad),true);
         abort_unless(is_array($payload),422);
-        $fields = Hub::validate($payload,['installation'=>'required|string|regex:/^[a-f0-9]{64}$/D','model'=>'required|string|max:48']);
+        $fields = Hub::validate($payload,['installation'=>'required|string|regex:/^[a-f0-9]{64}$/D','model'=>'required|string|max:48',
+            'android_hash'=>'sometimes|string|regex:/^[a-f0-9]{64}$/D']);
         return DB::transaction(function () use ($fields,$ticket,$root,$aad) {
+            $android = $fields['android_hash'] ?? null;
             $fp = hash('sha256','sfs-install:'.$fields['installation']);
             $key = hash('sha256','sfs2:'.$fields['installation']);
-            DB::table('sfs_installations')->insertOrIgnore(['fingerprint'=>$fp]);
-            DB::table('sfs_installations')->where('fingerprint',$fp)->lockForUpdate()->first();
+            // 同一标识的并发注册串行处理。安装密钥独立于 Android ID。
+            $lock = $android ?? $fp;
+            DB::table('sfs_installations')->insertOrIgnore(['fingerprint'=>$lock]);
+            DB::table('sfs_installations')->where('fingerprint',$lock)->lockForUpdate()->first();
             $old = DB::table('sfs_devices')->where('installation_hash',$key)->lockForUpdate()->first();
-            abort_if($old && $old->status!=='active',403);
+            if ($android !== null) {
+                $match = DB::table('sfs_devices')->where('fingerprint',$android)->lockForUpdate()->first();
+                abort_if($old && !in_array($old->fingerprint, [null, $fp, $android], true),409);
+                abort_if($match && $old && $match->id !== $old->id,409);
+                if ($match && !$old) {
+                    $old = $match;
+                }
+            }
+            abort_if($old && ($old->status !== 'active' || $old->approval === 'disabled'),403);
             $id = $old->id ?? (string)Str::uuid();
             abort_unless(DB::table('sfs_nonces')->insertOrIgnore(['device_id'=>$id,'nonce'=>$ticket['nonce'],'created_at'=>now()]),409);
             $name = $old->name ?? $fields['model'];
             $values = ['webhook_public'=>null,'approval'=>'pending','enabled'=>false,'accepted'=>0,'online'=>false,
                 'secret'=>Crypt::encryptString('v2:'.bin2hex($root)), 'updated_at'=>now(),
                 'revision'=>($old->revision ?? 0)+1,'runtime_status'=>null,'runtime_at'=>null];
+            $fingerprint = $android ?? $old->fingerprint ?? $fp;
+            $values += ['installation_hash'=>$key,'fingerprint'=>$fingerprint];
             if ($old) {
                 DB::table('sfs_devices')->where('id',$id)->update($values);
             } else {
                 DB::table('sfs_devices')->insert($values+['id'=>$id,'status'=>'active','name'=>$name,
-                    'fingerprint'=>$fp,'installation_hash'=>$key,'created_at'=>now()]);
+                    'created_at'=>now()]);
             }
             Hub::audit('device.connect',$id);
-            return self::seal($root,['id'=>$id,'name'=>$name,'ADMIN_LOGO'=>Hub::systemName(),'device_code'=>strtoupper(substr($fp,0,16))],$aad);
+            return self::seal($root,['id'=>$id,'name'=>$name,'ADMIN_LOGO'=>Hub::systemName(),'device_code'=>strtoupper(substr($fingerprint,0,16))],$aad);
         },3);
     }
 

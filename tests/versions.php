@@ -38,37 +38,41 @@ $empty=$response;
 $empty['data']['variants'][2]['releases']=[];
 $newRelease=$response;
 $newRelease['data']['variants'][2]['releases'][0]['build']=300070;
+$live = $response;
+$httpStatus = 200;
 Http::fake([
     $other.'/api/products/'.Versions::PRODUCT=>Http::response($alternate),
-    Versions::DOMAIN.'/api/products/'.Versions::PRODUCT=>Http::sequence()
-        ->push($response)->push($response)->push('Forbidden',403)->push($empty)->push($response)->push($response)
-        ->push($newRelease)->push("Unavailable",503)->push($empty)
-        ->push($response)
-        ->push($response)->push($newRelease)->push($newRelease),
+    Versions::DOMAIN.'/api/products/'.Versions::PRODUCT=>function () use (&$live, &$httpStatus) {
+        return Http::response($live, $httpStatus);
+    },
 ]);
 $checkUpdate = ['package'=>Versions::PACKAGE,'build'=>300056];
 $offer = fn()=>Versions::check($id,$checkUpdate)['update'];
-Versions::scheduledSync();
+check(str_contains(Versions::openPage(),'3.5.2 (300057)'),'page fetches before displaying release');
 check(Versions::label('3.5.12.261224-managed5')==='3.5.12（构建号未上报）','legacy version without build');
 check(Versions::label('3.5.12 (300067)-managed5')==='3.5.12 (300067)','heartbeat build label');
 check(Versions::label('3.5.12.261224',300067)==='3.5.12 (300067)','distribution build label');
 check(str_contains(Versions::render(),'3.5.2 (300057)'),'release label in admin');
 check(callApi('update',$checkUpdate,bad:true)->status()===401,'signed update');
-check(callApi('update',$checkUpdate)->getData()->update->id==='rel_demo','scheduled sync offers highest public release');
+check(callApi('update',$checkUpdate)->getData()->update->id==='rel_demo','page sync offers highest public release');
 check(str_contains(Versions::render(),'&lt;script&gt;demo'),'escaped release notes');
 check(Versions::check('other',$checkUpdate)['update']['id']==='rel_demo','all compatible devices');
 foreach ([300057,300058,100056,200056] as $build) {
     check(Versions::check($id,['build'=>$build]+$checkUpdate)['update']===null,'exclude build '.$build);
 }
 Versions::save(['action'=>'pause','revision'=>0],1);
-Versions::scheduledSync();
-check($offer()===null && str_contains(Versions::render(),'恢复更新'),'pause persists through automatic sync');
+Versions::openPage();
+check($offer()===null && str_contains(Versions::render(),'恢复更新'),'pause persists through page sync');
 Versions::save(['action'=>'resume','revision'=>1],1);
 check($offer()['build']===300057,'resume current release');
-Versions::scheduledSync();
-check($offer()===null && str_contains(Versions::render(),'HTTP 403'),'failure suspends stale offer');
-Versions::scheduledSync();
+$httpStatus = 403;
+Versions::openPage();
+check(callApi('update',$checkUpdate)->status()===503 && str_contains(Versions::render(),'HTTP 403'),'failure suspends stale offer');
+$httpStatus = 200;
+$live = $empty;
+Versions::openPage();
 check($offer()===null && str_contains(Versions::render(),'暂无兼容'),'withdrawn release removed');
+$live = $response;
 Versions::save(['action'=>'sync','product_url'=>Versions::DOMAIN.'/products/'.Versions::PRODUCT,'revision'=>2],1);
 check($offer()['build']===300057,'manual refresh restores offer');
 $syncOther = ['action'=>'sync','product_url'=>$other.'/products/'.Versions::PRODUCT,'revision'=>3];
@@ -81,11 +85,11 @@ config(['sms-forwarder.distribution_hosts'=>['apps.phelotto.com','downloads.exam
 Versions::save($syncOther,1);
 check($offer()['download_url']===$other.'/d/rel_demo','change download origin without new client');
 config(['sms-forwarder.distribution_hosts'=>$hosts]);
-check($offer()===null,'revoked domain no longer served');
+check(callApi('update',$checkUpdate)->status()===503,'revoked domain no longer served');
 
 $table = Illuminate\Support\Facades\DB::table('sfs_settings')->where('id',1);
 $table->update(['version_catalog'=>json_encode(['origin'=>Versions::DOMAIN,'releases'=>[]]),'version_offer'=>null]);
-Versions::scheduledSync();
+Versions::openPage();
 check($offer()===null && str_contains(Versions::render(),'恢复更新'),'migration preserves explicit pause');
 try {
     Versions::save(['action'=>'publish','revision'=>4],1);
@@ -100,14 +104,20 @@ check($offer()['build']===300057,'resume after migration');
 
 $manual = ['manual'=>true]+$checkUpdate;
 $count = count(Http::recorded());
-check(callApi('update',['manual'=>false]+$checkUpdate)->getData()->update->build===300057 && count(Http::recorded())===$count,'startup reads cached release');
-check(callApi('update',$manual,bad:true)->status()===401 && count(Http::recorded())===$count,'unauthenticated request never refreshes');
-check(callApi('update',$manual)->getData()->update->build===300070 && count(Http::recorded())===$count+1,'manual check immediately sees new distribution build');
-check($offer()['build']===300070 && count(Http::recorded())===$count+1,'startup uses manually refreshed catalog');
-check(callApi('update',$manual)->status()===503 && $offer()['build']===300070,'live error is distinct from no update and retains cache');
+$startup = ['manual'=>false]+$checkUpdate;
+$live = $newRelease;
+check(callApi('update',$startup,bad:true)->status()===401 && count(Http::recorded())===$count,'unauthenticated request never refreshes');
+check(callApi('update',$startup)->getData()->update->build===300070 && count(Http::recorded())===$count+1,'startup sees new release without opening admin');
+check(str_contains(Versions::render(),'300070'),'startup updates admin catalog');
+check(callApi('update',$manual)->getData()->update->build===300070 && count(Http::recorded())===$count+2,'manual check refreshes again');
+$httpStatus = 503;
+check(callApi('update',$startup)->status()===503 && callApi('update',$manual)->status()===503 && str_contains(Versions::render(),'300070'),'live errors retain cache without serving stale release');
+$httpStatus = 200;
 Versions::save(['action'=>'pause','revision'=>5],1);
-check(callApi('update',$manual)->getData()->update===null && count(Http::recorded())===$count+2,'pause blocks live checks');
+$count = count(Http::recorded());
+check(callApi('update',$startup)->getData()->update===null && callApi('update',$manual)->getData()->update===null && count(Http::recorded())===$count,'pause blocks live checks');
 Versions::save(['action'=>'resume','revision'=>6],1);
+$live = $empty;
 check(callApi('update',$manual)->getData()->update===null && $offer()===null,'manual check respects withdrawal');
 
 $pageUrl = Versions::DOMAIN.'/products/luckypay-forwarder';
@@ -116,8 +126,9 @@ $legacyVersionCatalog['download_url'] = Versions::DOMAIN.'/d/rel_300052';
 $legacyVersionCatalog['latest'] = Versions::catalog($response,Versions::PRODUCT)['latest'];
 $table->update(['version_catalog'=>json_encode($legacyVersionCatalog)]);
 check($offer()===null && str_contains(Versions::render(),$pageUrl),'legacy fixed URL no longer served');
-Versions::scheduledSync();
-check($offer()['build']===300057 && !isset(json_decode($table->value('version_catalog'),true)['download_url']),'scheduled migration to product');
+$live = $response;
+Versions::openPage();
+check($offer()['build']===300057 && !isset(json_decode($table->value('version_catalog'),true)['download_url']),'page migration to product');
 foreach ([Versions::DOMAIN,Versions::DOMAIN.'/d/rel_demo',Versions::DOMAIN.'/products/another-app'] as $badLink) {
     try {
         Versions::save(['action'=>'sync','revision'=>7,'product_url'=>$badLink],1);
@@ -126,6 +137,7 @@ foreach ([Versions::DOMAIN,Versions::DOMAIN.'/d/rel_demo',Versions::DOMAIN.'/pro
 }
 Versions::save(['action'=>'sync','revision'=>7,'product_url'=>$pageUrl],1);
 check($offer()['build']===300057 && str_contains(Versions::render(),$pageUrl),'product page replaces pinned release');
-Versions::scheduledSync();
+$live = $newRelease;
+Versions::openPage();
 check($offer()['build']===300070 && str_contains(Versions::render(),$pageUrl),'product page tracks latest build');
 check(Versions::check($id,$manual)['update']['build']===300070 && $offer()['download_url']===Versions::DOMAIN.'/d/rel_demo','product page resolves APK for mobile');
