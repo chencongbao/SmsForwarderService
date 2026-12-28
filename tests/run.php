@@ -35,7 +35,9 @@ foreach ([1, 2] as $i) {
 check(is_file($tmp.'/config/sms-forwarder.php'), 'published config');
 check(DB::table('admin_menu')->count() === 0 && DB::table('admin_permissions')->count() === 0 && DB::table('admin_permission_menu')->count() === 0, 'no assignable admin permissions or database menu');
 check(! Schema::hasTable('users') && ! Schema::hasTable('sms_payment_results'), 'no host tables required');
-check(Schema::hasColumn('sfs_devices', 'owner_id'), 'generic device owner column');
+check(!Schema::hasTable('sfs_tokens'), 'fresh install omits obsolete tokens table');
+check(!Schema::hasColumn('sfs_devices', 'owner_name'), 'fresh install omits obsolete owner name');
+check(!Schema::hasColumn('sfs_devices', 'owner_id') && Schema::hasColumn('sfs_devices', 'installation_hash'), 'device installation without owner column');
 check(DB::table('sms_forwarding_config')->count() === 1, 'install is idempotent');
 $nodes = Install::helperNodes(1);
 check(count($nodes) === 4 && $nodes[0]['parent_id'] === 1 && count(array_filter($nodes, fn ($n) => $n['parent_id'] === $nodes[0]['id'])) === 3, 'developer tools menu tree');
@@ -43,7 +45,7 @@ DB::beginTransaction();
 require __DIR__."/transport.php";
 DB::rollBack();
 $events = [];
-foreach ([Events\DeviceOnline::class, Events\DeviceOffline::class, Events\FoneBizReceiptReceived::class] as $event) {
+foreach ([Events\DeviceOnline::class, Events\DeviceOffline::class] as $event) {
     Event::listen($event, function ($e) use (&$events) {
         $events[] = get_class($e);
     });
@@ -75,7 +77,7 @@ foreach (['pending','disabled'] as $gate) {
     $blocked=callApi('heartbeat',['model'=>'Test','channel_settings'=>true])->getData();
     check(!$blocked->enabled && $blocked->approval===$gate && $blocked->updates && $blocked->runtime_status &&
         $blocked->run_log && !isset($blocked->policy) && !isset($blocked->channel_settings), $gate.' management without forwarding');
-    check(callApi('update',['package'=>'com.luckypay.forwarder','build'=>300066])->status()===200,$gate.' signed update');
+    check(callApi('update',['package'=>'org.example.forwarder','build'=>300066])->status()===200,$gate.' signed update');
     check(callApi('webhook',[])->status()===403 && callApi('diagnostics',[])->status()===403,$gate.' forwarding denied');
 }
 DB::table('sfs_settings')->where('id',1)->update(['version_catalog'=>null]);
@@ -168,7 +170,7 @@ try {
     check($e->getStatusCode() === 409, 'reject stale edit');
 }
 $msg = ['message_id' => (string) Str::uuid(), 'source'=>'10001','slot'=>0,
-    'content'=>'Transaction success for Rs 42.00 from **** on 2026-12-25 12:31:00 Remark: ****, RRN sampleRRN Customer Care:**** KBL', 'type' => 'sms', 'received_at' => time(), 'revision' => 3];
+    'content'=>'Example message sampleRef', 'type' => 'sms', 'received_at' => time(), 'revision' => 3];
 check(callApi('webhook', $msg)->status() === 403, 'phone confirmation required');
 $beat['accepted'] = 3;
 callApi('heartbeat', $beat);
@@ -178,7 +180,7 @@ require __DIR__.'/versions.php';
 require __DIR__.'/runlog.php';
 check(callApi('webhook', array_replace_recursive($msg, ['source' => '10002']))->status() === 403, 'reject unlisted source');
 check(callApi('webhook', $msg)->getData()->delivery === 'received' && callApi('webhook', $msg)->getData()->delivery === 'received', 'repeated receipts are delivered');
-check(! str_contains(DB::table('sfs_messages')->value('payload'), 'sampleRRN') && DB::table('sfs_devices')->value('secret') !== $key, 'encrypted storage');
+check(! str_contains(DB::table('sfs_messages')->value('payload'), 'sampleRef') && DB::table('sfs_devices')->value('secret') !== $key, 'encrypted storage');
 $notification = array_replace($msg,['type'=>'notification','message_id'=>(string)Str::uuid()]);
 $notification['source']='com.demo';
 unset($notification['slot']);

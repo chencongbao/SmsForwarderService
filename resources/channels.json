@@ -184,7 +184,7 @@
         "key": "group",
         "label": "分组名称",
         "kind": "et",
-        "hint": "可选，例：LUCKYPAY转发器"
+        "hint": "可选，例：消息转发器"
       },
       {
         "key": "icon",

@@ -13,7 +13,6 @@ return new class extends Migration
         });
         Schema::table('sfs_devices', function (Blueprint $t) {
             $t->string('fingerprint', 64)->nullable()->index();
-            $t->string('owner_name')->nullable();
         });
     }
 
@@ -21,7 +20,7 @@ return new class extends Migration
     {
         Schema::table('sfs_devices', function (Blueprint $t) {
             $t->dropIndex(['fingerprint']);
-            $t->dropColumn(['fingerprint', 'owner_name']);
+            $t->dropColumn('fingerprint');
         });
         Schema::dropIfExists('sfs_installations');
     }

@@ -155,10 +155,6 @@ div.content-header:has(+ #app #sf-devices) section.breadcrumbs-top{max-width:152
 @forelse($rows as $row)
 @php
     $body = $row->data['content'] ?? '';
-    $fields = $row->data['fields'] ?? [];
-    if ($body === '' && is_array($fields) && isset($fields['amount'], $fields['time'], $fields['rrn'])) {
-        $body = "Transaction success for Rs {$fields['amount']} from **** on {$fields['time']} Remark: ****, RRN {$fields['rrn']} Customer Care:**** KBL";
-    }
 @endphp
 <tr>
 <td>{{ $row->created_at }}</td>

@@ -53,10 +53,6 @@ return new class extends Migration
             $t->timestamp('created_at')->index();
             $t->primary(['device_id', 'nonce']);
         });
-        Schema::create('sfs_tokens', function (Blueprint $t) {
-            $t->char('digest', 64)->primary();
-            $t->timestamp('expires_at')->index();
-        });
         Schema::create('sfs_logs', function (Blueprint $t) {
             $t->id();
             $t->uuid('device_id')->nullable();
@@ -68,7 +64,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['logs', 'tokens', 'nonces', 'messages', 'rules', 'devices', 'settings'] as $name) {
+        foreach (['logs', 'nonces', 'messages', 'rules', 'devices', 'settings'] as $name) {
             Schema::dropIfExists('sfs_'.$name);
         }
     }

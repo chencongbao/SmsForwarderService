@@ -1,7 +1,6 @@
 <?php
 
 use Chencongbao\SmsForwarderService\DeviceBinding;
-use Chencongbao\SmsForwarderService\DeviceOwner;
 use Chencongbao\SmsForwarderService\DeviceOverview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;

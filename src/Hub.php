@@ -81,8 +81,6 @@ class Hub
             abort_if(strlen($body)>($op==='apps' ? 1048576 : 65536),413);
             abort_unless(DB::table('sfs_nonces')->insertOrIgnore(['device_id' => $id, 'nonce' => $nonce, 'created_at' => now()]), 409);
             abort_unless($d->status === 'active', 403);
-            $column = config('sms-forwarder.owner_column');
-            abort_if($column && isset($d->{$column}),401);
             $data = json_decode($body, true);
             abort_unless(is_array($data), 422);
             if ($op === 'logout') {

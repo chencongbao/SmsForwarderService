@@ -40,7 +40,7 @@ use Illuminate\Support\Str;
     check($registration['ADMIN_LOGO']==='系统 A' && !str_contains($reply->getContent(),'系统 A'),'registration includes encrypted brand');
     $device=$registration['id'];
     $row=DB::table('sfs_devices')->where('id',$device)->first();
-    check(!$row->owner_id && !$row->enabled && $row->approval==='pending' && !isset($registration['secret']),'independent unapproved registration');
+    check(!$row->enabled && $row->approval==='pending' && !isset($registration['secret']),'independent unapproved registration');
     check($post('register',$body)->status()===409,'one-use ticket');
     $send=function($op,$nonce,$protocol='2',$prefix='/api/forwarder/')use($device,$root,$seal,$post,$open){
         $time=(string)time();

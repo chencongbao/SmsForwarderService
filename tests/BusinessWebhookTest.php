@@ -1,7 +1,7 @@
 <?php
 namespace Chencongbao\SmsForwarderService\Tests;
 
-use Chencongbao\SmsForwarderService\{Dashboard,DeviceProfile,Events\FoneBizReceiptReceived,Install};
+use Chencongbao\SmsForwarderService\{Dashboard,DeviceProfile,Install};
 use Chencongbao\SmsForwarderService\Events\MessageReceived;
 use Illuminate\Support\Facades\{DB,Crypt};
 use Illuminate\Support\Str;
@@ -29,7 +29,7 @@ final class BusinessWebhookTest extends TestCase
         DB::table('sfs_devices')->update(['revision'=>2]);
         $this->data=['type'=>'sms','message_id'=>(string) Str::uuid(),'revision'=>2,
             'received_at'=>time(),'source'=>'00123','slot'=>1,
-            'content'=>'Transaction success for Rs 100.12 from **** on 2026-12-25 12:30:59 Remark: ****, RRN abc123456 Customer Care:**** KBL'];
+            'content'=>'Example notification abc123456'];
     }
 
     private function post(string $op,array $data,?string $nonce=null,bool $bad=false)
@@ -87,8 +87,6 @@ final class BusinessWebhookTest extends TestCase
         app('events')->listen(MessageReceived::class, function ($event) use (&$messages) {
             $messages[] = [$event, DB::transactionLevel()];
         });
-        $events=[];
-        app('events')->listen(FoneBizReceiptReceived::class,function($event)use(&$events){$events[]=$event;});
         $this->assertSame('received',$this->post('webhook',$this->data)->getData(true)['delivery']);
         foreach ([0,1,2,null] as $slot) {
             $copy=$this->data;
@@ -98,7 +96,6 @@ final class BusinessWebhookTest extends TestCase
         }
         $notification=$this->notification();
         $this->assertSame('received',$this->post('webhook',$notification)->getData(true)['delivery']);
-        $this->assertSame([], $events);
         $this->assertCount(6, $messages);
         foreach ($messages as [$event, $depth]) {
             $this->assertSame(0, $depth);
@@ -121,7 +118,7 @@ final class BusinessWebhookTest extends TestCase
         $this->assertSame(200,$this->post('webhook',$this->data)->status());
         $rows=DB::table('sfs_messages');
         $encrypted=(clone $rows)->where('type','notification')->value('payload');
-        $this->assertStringNotContainsString('Transaction success',$encrypted);
+        $this->assertStringNotContainsString('Example notification',$encrypted);
         $record=json_decode(Crypt::decryptString($encrypted),true);
         $this->assertSame($notification['content'],$record['content']);
         $this->assertSame($this->data['content'],json_decode(Crypt::decryptString((clone $rows)->where('type','sms')->value('payload')),true)['content']);
@@ -138,7 +135,8 @@ final class BusinessWebhookTest extends TestCase
         $record['fields']=['amount'=>'100.12','time'=>'2026-12-25 12:30:59','rrn'=>'abc123456'];
         $rows->where('type','notification')->update(['payload'=>Crypt::encryptString(json_encode($record))]);
         $this->assertStringNotContainsString('历史回执（按字段还原）',$render('notification'));
-        $this->assertStringContainsString($notification['content'],$render('notification'));
+        $this->assertStringContainsString('历史记录未保存正文',$render('notification'));
+        $this->assertStringNotContainsString('abc123456',$render('notification'));
     }
 
     public function test_forwarding_is_independent_of_business_format(): void
@@ -209,7 +207,7 @@ final class BusinessWebhookTest extends TestCase
     {
         $input=['action'=>'general','revision'=>1,'type'=>'sms','sms'=>true,'notification'=>true]
             + \Chencongbao\SmsForwarderService\GeneralSettings::DEFAULTS;
-        foreach ([['sms_sources'=>['KBL']],['sms_sources'=>['*']],['notification_sources'=>['unknown.wallet']]] as $bad) {
+        foreach ([['sms_sources'=>['ALPHA']],['sms_sources'=>['*']],['notification_sources'=>['unknown.wallet']]] as $bad) {
             try {
                 \Chencongbao\SmsForwarderService\RuleManager::save($bad+$input,1);
                 $this->fail('Invalid source accepted');

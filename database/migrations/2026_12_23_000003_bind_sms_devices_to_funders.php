@@ -8,20 +8,16 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $column = config('sms-forwarder.owner_column', 'owner_id');
-        Schema::table('sfs_devices', function (Blueprint $table) use ($column) {
-            $table->unsignedBigInteger($column)->nullable()->index();
+        Schema::table('sfs_devices', function (Blueprint $table) {
             $table->string('installation_hash', 64)->nullable()->unique();
         });
     }
 
     public function down(): void
     {
-        $column = config('sms-forwarder.owner_column', 'owner_id');
-        Schema::table('sfs_devices', function (Blueprint $table) use ($column) {
+        Schema::table('sfs_devices', function (Blueprint $table) {
             $table->dropUnique(['installation_hash']);
-            $table->dropIndex([$column]);
-            $table->dropColumn([$column, 'installation_hash']);
+            $table->dropColumn('installation_hash');
         });
     }
 };

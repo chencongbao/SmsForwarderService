@@ -8,10 +8,22 @@ use Illuminate\Validation\ValidationException;
 
 final class Versions
 {
-    public const DOMAIN = 'https://apps.phelotto.com';
-    public const PRODUCT = 'luckypay-forwarder';
-    public const PACKAGE = 'com.luckypay.forwarder';
     private const ABI = [1=>'universal',2=>'armeabi-v7a',3=>'arm64-v8a',4=>'x86',5=>'x86_64'];
+
+    public static function domain(): string
+    {
+        return self::origins()[0] ?? '';
+    }
+
+    public static function product(): string
+    {
+        return (string) config('sms-forwarder.product', '');
+    }
+
+    public static function package(): string
+    {
+        return (string) config('sms-forwarder.package', '');
+    }
 
     private static function fail(string $message): never
     {
@@ -21,7 +33,7 @@ final class Versions
     public static function origins(): array
     {
         $origins = [];
-        foreach (config('sms-forwarder.distribution_hosts', ['apps.phelotto.com']) as $host) {
+        foreach (config('sms-forwarder.distribution_hosts', []) as $host) {
             $host = strtolower(trim($host));
             if (strlen($host) <= 253 && preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/D',$host)) {
                 $origins[] = 'https://'.$host;
@@ -30,8 +42,9 @@ final class Versions
         return array_unique($origins);
     }
 
-    public static function productKey(string $input, string $origin = self::DOMAIN): string
+    public static function productKey(string $input, ?string $origin = null): string
     {
+        $origin ??= self::domain();
         if (!in_array($origin,self::origins(),true)) self::fail('请先选择已验证的分发域名。');
         if (!preg_match('~^(?:'.preg_quote($origin,'~').'/products/)?([a-zA-Z0-9_-]{1,100})/?(?:\?[^#]*)?$~D',trim($input),$m)) {
             self::fail('请填写产品标识，或使用所选分发域名的分享链接。');
@@ -47,8 +60,9 @@ final class Versions
             && ($release['download_url'] ?? null) === $origin.'/d/'.$release['id'];
     }
 
-    public static function catalog(array $response, string $key, string $origin = self::DOMAIN): array
+    public static function catalog(array $response, string $key, ?string $origin = null): array
     {
+        $origin ??= self::domain();
         if (!in_array($origin,self::origins(),true)) self::fail('未授权的分发域名。');
         $product = $response['data']['product'] ?? [];
         if (($response['ok'] ?? false) !== true || ($product['published'] ?? false) !== true ||
@@ -57,7 +71,7 @@ final class Versions
         }
         $releases = [];
         foreach ($response['data']['variants'] ?? [] as $variant) {
-            if (($variant['platform'] ?? '') !== 'android' || ($variant['identifier'] ?? '') !== self::PACKAGE
+            if (($variant['platform'] ?? '') !== 'android' || ($variant['identifier'] ?? '') !== self::package()
                 || ($variant['published'] ?? false) !== true) continue;
             foreach ($variant['releases'] ?? [] as $r) {
                 if (($r['channel'] ?? '') !== 'release' || ($r['published'] ?? true) !== true) continue;
@@ -109,7 +123,7 @@ final class Versions
         $catalog = json_decode($row->version_catalog ?? 'null', true) ?: [];
         // Preserve an existing pause when migrating away from manual offers.
         $catalog['paused'] ??= !empty($catalog) && !$row->version_offer;
-        $catalog['origin'] ??= self::DOMAIN;
+        $catalog['origin'] ??= self::domain();
         // A formerly pinned catalog is incomplete. Wait for a fresh product sync.
         if (!empty($catalog['download_url'])) unset($catalog['latest']);
         unset($catalog['download_url']);
@@ -130,7 +144,7 @@ final class Versions
     {
         $old = self::settings($row);
         try {
-            $fresh = self::fetch(self::productKey(self::PRODUCT, $origin), $origin);
+            $fresh = self::fetch(self::productKey(self::product(), $origin), $origin);
         } catch (ValidationException $e) {
             $fresh = $old;
             $fresh['error'] = $e->validator->errors()->first();
@@ -168,10 +182,10 @@ final class Versions
         if ($a['action'] === 'sync') {
             $url = trim($a['product_url']);
             if (!preg_match('~^(https://[a-z0-9.-]+)/products/([a-zA-Z0-9_-]+)/?$~D', $url, $matches)
-                || $matches[2] !== self::PRODUCT || !in_array($matches[1], self::origins(), true)) {
-                self::fail('请填写受信任分发平台的 LUCKYPAY 转发器产品页地址。');
+                || $matches[2] !== self::product() || !in_array($matches[1], self::origins(), true)) {
+                self::fail('请填写受信任分发平台的产品页地址。');
             }
-            $fresh = self::fetch(self::PRODUCT, $matches[1]);
+            $fresh = self::fetch(self::product(), $matches[1]);
             $fresh['attempt'] = $fresh['at'];
             $fresh['paused'] = $catalog['paused'];
             self::store($row, $fresh, 'sync', $actor);
@@ -183,7 +197,7 @@ final class Versions
 
     public static function check(string $device, array $input): array
     {
-        $a = Hub::validate($input,['build'=>'required|integer|min:1','package'=>'required|in:'.self::PACKAGE,
+        $a = Hub::validate($input,['build'=>'required|integer|min:1','package'=>'required|in:'.self::package(),
             'manual'=>'sometimes|boolean']);
         $row = DB::table('sfs_settings')->where('id',1)->first();
         $catalog = self::settings($row);
@@ -191,7 +205,7 @@ final class Versions
         if (!$catalog['paused']) {
             $origin = $catalog['origin'];
             try {
-                $fresh = self::fetch(self::productKey(self::PRODUCT, $origin), $origin);
+                $fresh = self::fetch(self::productKey(self::product(), $origin), $origin);
             } catch (ValidationException $e) {
                 // A failed live check must not look like "already up to date".
                 abort(503);
@@ -228,7 +242,7 @@ final class Versions
     {
         $row = DB::table('sfs_settings')->where('id',1)->first();
         $catalog = self::settings($row);
-        $address = $catalog['origin'].'/products/'.self::PRODUCT;
+        $address = $catalog['origin'].'/products/'.self::product();
         $counts = [];
         $unknown = 0;
         foreach ($catalog['latest'] ?? [] as $abi=>$release) {

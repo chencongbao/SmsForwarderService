@@ -30,7 +30,7 @@ abstract class AbstractMessageHandler
             static fn ($b) => $b['type'] === $a['type']
                 && $b['source'] === $a['source']);
         abort_unless($binding, 403, 'source_denied');
-        // Each authenticated delivery gets a separate storage ID, even for the same RRN.
+        // Each authenticated delivery gets a separate storage ID, even for repeated content.
         $key = ['device_id'=>$device->id, 'message_id'=>Uuid::uuid4()->toString()];
         DB::table('sfs_messages')->insert($key + ['type'=>$a['type'], 'created_at'=>now(),
             'payload'=>Crypt::encryptString(json_encode($a, JSON_THROW_ON_ERROR))]);

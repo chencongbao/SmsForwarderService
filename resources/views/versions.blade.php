@@ -14,7 +14,7 @@
 @elseif(session('sf_version_saved') && empty($catalog['error']))<div class="alert alert-success">版本配置已更新</div>@endif
 <section>
 <div class="sv-line">
-<h3>LUCKYPAY · Android</h3>
+<h3>{{ config('sms-forwarder.app_label', '转发服务') }} · Android</h3>
 <form method="post" action="{{ admin_url('sms-forwarder/versions') }}" class="sv-form">
 @csrf
 <input type="hidden" name="revision" value="{{ $row->version_revision }}">

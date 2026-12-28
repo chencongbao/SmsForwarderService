@@ -72,10 +72,10 @@ class ForwardRulesTest extends TestCase
         for ($i=0;$i<30;$i++) {
             DB::table('sfs_messages')->insert(['device_id'=>$this->id,'message_id'=>(string) Str::uuid(),'type'=>'sms',
                 'payload'=>Crypt::encryptString(json_encode(['source'=>'123','fields'=>[
-                    'currency'=>'NPR','amount'=>'123.40','rrn'=>'REF12345']])), 'created_at'=>now()]);
+                    'label'=>'legacy status','ref'=>'REF12345']])), 'created_at'=>now()]);
         }
         $first=$render($params+['type'=>'sms']);
-        $this->assertStringNotContainsString('NPR 123.40',$first);
+        $this->assertStringNotContainsString('legacy status',$first);
         $this->assertStringNotContainsString('REF12345',$first);
         $this->assertStringContainsString('历史记录未保存正文',$first);
         $this->assertStringContainsString('device='.$this->id.'&amp;type=sms&amp;page=2',$first);
@@ -139,11 +139,9 @@ class ForwardRulesTest extends TestCase
         $this->assertNotContains('sms-forwarder/managed', array_column($menu->nodes, 'uri'));
     }
 
-    public function test_unknown_bound_owner_is_denied_but_unowned_devices_work(): void
+    public function test_heartbeat_works_without_device_owner(): void
     {
         $this->assertSame(200, $this->api('heartbeat', ['accepted' => 0])->getStatusCode());
-        DB::table('sfs_devices')->update(['owner_id' => 1]);
-        $this->assertSame(401, $this->api('heartbeat', ['accepted' => 0])->getStatusCode());
     }
 
     public function test_device_preferences_keep_existing_host_fields_private(): void
@@ -400,23 +398,17 @@ class ForwardRulesTest extends TestCase
         $this->assertTrue($legacy['upgrade_required']);
     }
 
-    public function test_global_channel_settings_require_signed_bound_login(): void
+    public function test_legacy_client_receives_no_channel_credentials(): void
     {
         $private = ['webServer'=>'https://example.invalid/test?token=fixture-key'];
         RuleManager::save(['action'=>'channel_save','execution'=>'phone','provider'=>'gotify',
             'defaults'=>[], 'protected_fields'=>$private]+$this->sample(),1);
         $input = ['accepted'=>0,'managed_version'=>5,'channel_settings'=>true];
         $this->assertArrayNotHasKey('channel_settings',$this->api('heartbeat',$input)->getData(true));
-        app()->instance(\Chencongbao\SmsForwarderService\DeviceOwner::class, new class implements \Chencongbao\SmsForwarderService\DeviceOwner {
-            public function lockName(int $id): ?string { return 'fixture'; }
-            public function active(int $id): bool { return $id === 42; }
-        });
         DB::table('sfs_devices')->where('id',$this->id)->update(['installation_hash'=>hash('sha256','fixture')]);
         $cfg=$this->api('heartbeat',$input)->getData(true);
         $this->assertArrayNotHasKey('channel_settings',$cfg);
         $this->assertStringNotContainsString('fixture-key',json_encode($cfg));
-        DB::table('sfs_devices')->where('id',$this->id)->update(['owner_id'=>43]);
-        $this->assertSame(401,$this->api('heartbeat',$input)->getStatusCode());
     }
 
     public function test_phone_channels_are_never_sent_by_server(): void
@@ -482,66 +474,14 @@ class ForwardRulesTest extends TestCase
         $this->assertArrayNotHasKey('forward',$sync['policy']);
     }
 
-    public function test_receipt_is_scoped_to_one_device_source_and_slot(): void
+    public function test_retired_presets_cannot_match_or_be_saved(): void
     {
-        RuleManager::save(['action'=>'channel_save','execution'=>'phone','provider'=>'webhook','defaults'=>[],
-            'protected_fields'=>['webServer'=>'https://example.invalid/receipt']] + $this->sample(),1);
-        $channel=RuleManager::read()['channels'][0]['id'];
-        $input=['revision'=>2,'channels'=>[$channel],'preset'=>'kbl_receipt','payee'=>'shop-01',
-            'receipt_device'=>$this->id,'sources'=>'KBL','receipt_source'=>'KBL'] + $this->sample();
-        RuleManager::save($input,1);
-        $policy=RuleManager::read();
-        $device=DB::table('sfs_devices')->first();
-        $html=view('sfs::rules',['page'=>'rules','type'=>'sms','policy'=>$policy,'sources'=>['KBL'],'receiptDevices'=>[$device]])->render();
-        $this->assertStringContainsString('name="receipt_device"',$html);
-        $this->assertStringContainsString('value="'.$this->id.'"',$html);
-        $this->assertStringContainsString('shop-01',$html);
-        foreach ([['payee'=>''],['receipt_device'=>(string) Str::uuid()],['receipt_source'=>'OTHER'],['channels'=>['archive']],[]] as $bad) {
-            try {
-                RuleManager::save($bad+['revision'=>3]+$input,1);
-                $this->fail('Invalid or duplicate receipt binding accepted');
-            } catch (\Illuminate\Validation\ValidationException $e) {
-                $this->assertSame(3,RuleManager::read()['global_revision']);
-            }
-        }
-        $sync=static fn ($v)=>\Chencongbao\SmsForwarderService\Forwarding::heartbeat($device,['managed_version'=>$v],$policy,collect());
-        $this->assertFalse($sync(5)['enabled']);
-        $this->assertSame([],$sync(6)['rules']);
-        $rule=$policy['forward']['sms'][0];
-        $this->assertSame('shop-01',$rule['payee']);
-        $m=['type'=>'sms','slot'=>0,'source'=>'KBL','received_at'=>time(),
-            'content'=>'Transaction success for Rs 100.12 from 970****442 on 2026-12-21 09:27:18 Remark: 123123, RRN 51825991rp8J Customer Care:01-5970499 KBL'];
-        $this->assertTrue(ForwardRule::matches($rule,$m,'UTC'));
-        $this->assertSame(['event'=>'transaction_success','payee'=>'shop-01','amount'=>'100.12','currency'=>'NPR',
-            'time'=>'2026-12-21 09:27:18','rrn'=>'51825991rp8J'],json_decode(ForwardRule::render($rule,$m,'UTC'),true));
-        $this->assertFalse(ForwardRule::matches($rule,['content'=>str_replace('09:27','29:27',$m['content'])]+$m,'UTC'));
-        $this->assertFalse(ForwardRule::matches($rule,['source'=>'OTHER']+$m,'UTC'));
-        $this->assertFalse(ForwardRule::matches($rule,['slot'=>1]+$m,'UTC'));
-        $device->id=(string) Str::uuid();
-        $policy['sources']=[];
-        $other=\Chencongbao\SmsForwarderService\Forwarding::heartbeat($device,['managed_version'=>6],$policy,collect());
-        $this->assertSame([],$other['rules']);
+        $rule = ForwardRule::parse($this->sample());
+        $rule['preset'] = 'retired';
+        $rule['mode'] = 'all';
+        $this->assertFalse(ForwardRule::matches($rule, ['type'=>$rule['type'],'slot'=>$rule['slot']], 'UTC'));
         $this->expectException(\Illuminate\Validation\ValidationException::class);
-        ForwardRule::parse(['slot'=>-1]+$input);
-    }
-
-    public function test_kbl_sms_preset_matches_and_renders_only_transaction_fields(): void
-    {
-        $input=['preset'=>'kbl_success','slot'=>-1,'sources'=>'KBL']+$this->sample();
-        RuleManager::save($input,1);
-        $cfg=$this->api('heartbeat',['accepted'=>0,'managed_version'=>5])->getData(true);
-        $this->assertArrayNotHasKey('forward',$cfg['policy']);
-        $rule=RuleManager::read()['forward']['sms'][0];
-        $this->assertSame('kbl_success',$rule['preset']);
-        $text='Transaction success for Rs 100.12 from 970****442 on 2026-12-21 09:27:18 Remark: 123123, RRN 51825991rp8J Customer Care:01-5970499 KBL';
-        $m=['type'=>'sms','source'=>'KBL','content'=>$text,'received_at'=>time()];
-        $this->assertTrue(ForwardRule::matches($rule,$m,'UTC'));
-        $this->assertSame("银行：KBL\n状态：交易成功\n金额：Rs 100.12\n时间：2026-12-21 09:27:18\n备注：123123\nRRN：51825991rp8J",ForwardRule::render($rule,$m,'UTC'));
-        foreach (['OTP 123456',$text.' extra',str_replace('success','failed',$text),str_replace('KBL','ABC',$text),str_replace('123123','note',$text)] as $invalid) {
-            $this->assertFalse(ForwardRule::matches($rule,['content'=>$invalid]+$m,'UTC'));
-        }
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
-        ForwardRule::parse(['type'=>'notification']+$input);
+        ForwardRule::parse(['preset'=>'retired'] + $this->sample());
     }
 
     public function test_admin_forms_render(): void
@@ -562,7 +502,7 @@ class ForwardRulesTest extends TestCase
                     $this->assertStringContainsString('type=notification', $html);
                 }
                 $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'name="preset"'));
-                $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'value="none">默认不匹配</option>'));
+                $this->assertSame($page === 'rules' && $type === 'sms', str_contains($html, 'name="preset" value="none">'));
                 $this->assertStringNotContainsString('自定义匹配', $html);
                 $this->assertSame($page === 'rules' && $type !== 'call', str_contains($html, 'id="sf-rule-sources"'));
                 $this->assertSame($page === 'channels', str_contains($html, 'id="sf-picker"'));
