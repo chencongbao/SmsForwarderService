@@ -79,9 +79,6 @@ $g = ($policy['general'] ?? []) + \Chencongbao\SmsForwarderService\GeneralSettin
 @endforeach
 </section>
 @endforeach
-<section><h3>个性设置</h3>
-<label class="line">通知栏文案<textarea class="form-control" rows="2" name="notice" maxlength="160" placeholder="留空显示默认心跳说明，填写后作为常驻通知正文">{{ $g['notice'] }}</textarea></label>
-</section>
 @include('sfs::enhanced')
 <footer><span role="status"></span><button class="btn btn-primary" type="submit">保存通用设置</button></footer>
 </form>

@@ -101,7 +101,7 @@ final class RuleManager
                 $policy['sources'] = self::withSources($policy['sources'] ?? [], $type, $a['sources'] ?? null);
             }
             if ($action === 'general') {
-                $general = GeneralSettings::parse($data);
+                $general = GeneralSettings::parse($data + ['notice' => $policy['general']['notice'] ?? '']);
                 $added = array_diff($general['notification_sources'], $policy['general']['notification_sources'] ?? []);
                 if ($added && array_diff($added, array_keys(DeviceApps::notificationOptions($policy['enhanced'] ?? [])))) {
                     throw ValidationException::withMessages(['notification_sources'=>'请从已同步的应用列表中勾选，或刷新页面后重试']);
