@@ -40,7 +40,15 @@ $newRelease=$response;
 $newRelease['data']['variants'][2]['releases'][0]['build']=300070;
 $live = $response;
 $httpStatus = 200;
+$changed = $response;
+$changed['data']['product']['slug'] = 'second-app';
+$wrong = $changed;
+$wrong['data']['product']['slug'] = 'another-app';
+$wrong['data']['variants'] = [$android];
+$wrong['data']['variants'][0]['identifier'] = 'org.other.app';
 Http::fake([
+    Versions::domain().'/api/products/another-app'=>Http::response($wrong),
+    Versions::domain().'/api/products/second-app'=>Http::response($changed),
     $other.'/api/products/'.Versions::product()=>Http::response($alternate),
     Versions::domain().'/api/products/'.Versions::product()=>function () use (&$live, &$httpStatus) {
         return Http::response($live, $httpStatus);
@@ -87,8 +95,8 @@ check($offer()['download_url']===$other.'/d/rel_demo','change download origin wi
 config(['sms-forwarder.distribution_hosts'=>$hosts]);
 check(callApi('update',$checkUpdate)->status()===503,'revoked domain no longer served');
 
-$table = Illuminate\Support\Facades\DB::table('sfs_settings')->where('id',1);
-$table->update(['version_catalog'=>json_encode(['origin'=>Versions::domain(),'releases'=>[]]),'version_offer'=>null]);
+$versionSettings = fn()=>Illuminate\Support\Facades\DB::table('sfs_settings')->where('id',1);
+$versionSettings()->update(['version_catalog'=>json_encode(['origin'=>Versions::domain(),'releases'=>[]]),'version_offer'=>null]);
 Versions::openPage();
 check($offer()===null && str_contains(Versions::render(),'恢复更新'),'migration preserves explicit pause');
 try {
@@ -121,15 +129,15 @@ $live = $empty;
 check(callApi('update',$manual)->getData()->update===null && $offer()===null,'manual check respects withdrawal');
 
 $pageUrl = Versions::domain().'/products/demo-forwarder';
-$legacyVersionCatalog = json_decode($table->value('version_catalog'),true);
+$legacyVersionCatalog = json_decode($versionSettings()->first()->version_catalog,true);
 $legacyVersionCatalog['download_url'] = Versions::domain().'/d/rel_300052';
 $legacyVersionCatalog['latest'] = Versions::catalog($response,Versions::product())['latest'];
-$table->update(['version_catalog'=>json_encode($legacyVersionCatalog)]);
+$versionSettings()->update(['version_catalog'=>json_encode($legacyVersionCatalog)]);
 check($offer()===null && str_contains(Versions::render(),$pageUrl),'legacy fixed URL no longer served');
 $live = $response;
 Versions::openPage();
-check($offer()['build']===300057 && !isset(json_decode($table->value('version_catalog'),true)['download_url']),'page migration to product');
-foreach ([Versions::domain(),Versions::domain().'/d/rel_demo',Versions::domain().'/products/another-app'] as $badLink) {
+check($offer()['build']===300057 && !isset(json_decode($versionSettings()->first()->version_catalog,true)['download_url']),'page migration to product');
+foreach ([Versions::domain(),'http://apps.example.org/products/demo-forwarder',Versions::domain().'/products/',Versions::domain().'/d/rel_demo',Versions::domain().'/products/another-app'] as $badLink) {
     try {
         Versions::save(['action'=>'sync','revision'=>7,'product_url'=>$badLink],1);
         check(false,'invalid product accepted');
@@ -141,3 +149,20 @@ $live = $newRelease;
 Versions::openPage();
 check($offer()['build']===300070 && str_contains(Versions::render(),$pageUrl),'product page tracks latest build');
 check(Versions::check($id,$manual)['update']['build']===300070 && $offer()['download_url']===Versions::domain().'/d/rel_demo','product page resolves APK for mobile');
+
+$secondUrl = Versions::domain().'/products/second-app';
+Versions::save(['action'=>'sync','revision'=>8,'product_url'=>$secondUrl.'/'],1);
+check(json_decode($versionSettings()->first()->version_catalog,true)['key']==='second-app','different product saved');
+check(str_contains(Versions::openPage(),$secondUrl) && $offer()['build']===300057,'page and startup use selected product');
+config(['sms-forwarder.product'=>'']);
+check(Versions::check($id,$manual)['update']['build']===300057,'manual check needs no fixed slug');
+$before=$versionSettings()->first()->version_catalog;
+try {
+    Versions::save(['action'=>'sync','revision'=>9,'product_url'=>Versions::domain().'/products/another-app'],1);
+    check(false,'wrong package accepted');
+} catch (ValidationException $e) {
+    check(str_contains($e->validator->errors()->first(),'包名') && $versionSettings()->first()->version_catalog===$before,'package mismatch preserves saved catalog');
+}
+session()->flash('sf_version_product_url',$pageUrl);
+check(str_contains(Versions::render(),'value="'.$pageUrl.'"'),'failed input retained');
+session()->forget('sf_version_product_url');

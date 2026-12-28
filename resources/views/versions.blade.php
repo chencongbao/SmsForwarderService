@@ -33,7 +33,7 @@
 <input type="hidden" name="action" value="sync">
 <label for="sv-product" class="mb-0">产品页地址</label>
 <input id="sv-product" class="form-control" name="product_url" type="url" required maxlength="350"
-       placeholder="请输入产品页地址" value="{{ $address }}">
+       placeholder="请输入产品页地址" value="{{ session('sf_version_product_url') ?? $address }}">
 <button class="btn btn-primary">保存</button>
 </form>
 <small>最近同步 {{ $catalog['attempt'] ?? '等待首次同步' }} · {{ isset($catalog['error']) ? '同步失败' : (isset($catalog['latest']) ? '同步成功' : '待同步') }}</small>

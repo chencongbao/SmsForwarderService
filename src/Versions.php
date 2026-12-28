@@ -69,10 +69,14 @@ final class Versions
             !in_array($key,[$product['id'] ?? null,$product['slug'] ?? null],true)) {
             self::fail('产品不存在或尚未公开。');
         }
+        $package = self::package();
+        if ($package === '') self::fail('请先配置 Android 应用包名。');
+        $matched = false;
         $releases = [];
         foreach ($response['data']['variants'] ?? [] as $variant) {
-            if (($variant['platform'] ?? '') !== 'android' || ($variant['identifier'] ?? '') !== self::package()
+            if (($variant['platform'] ?? '') !== 'android' || ($variant['identifier'] ?? '') !== $package
                 || ($variant['published'] ?? false) !== true) continue;
+            $matched = true;
             foreach ($variant['releases'] ?? [] as $r) {
                 if (($r['channel'] ?? '') !== 'release' || ($r['published'] ?? true) !== true) continue;
                 $build = $r['build'] ?? null;
@@ -89,6 +93,7 @@ final class Versions
                     'channel'=>mb_substr($r['channel'] ?? '',0,40),'notes'=>mb_substr($r['changelog'] ?? '',0,1024)];
             }
         }
+        if (!$matched) self::fail('该产品没有与当前包名匹配的公开 Android 应用。');
         $latest = [];
         foreach ($releases as $release) {
             $abi = $release['abi'];
@@ -124,6 +129,7 @@ final class Versions
         // Preserve an existing pause when migrating away from manual offers.
         $catalog['paused'] ??= !empty($catalog) && !$row->version_offer;
         $catalog['origin'] ??= self::domain();
+        $catalog['key'] ??= self::product();
         // A formerly pinned catalog is incomplete. Wait for a fresh product sync.
         if (!empty($catalog['download_url'])) unset($catalog['latest']);
         unset($catalog['download_url']);
@@ -135,16 +141,18 @@ final class Versions
         // 保存地址时已同步，表单提交后的跳转不重复请求分发平台。
         if (!session('sf_version_saved') && !session('sf_version_error')) {
             $row = DB::table('sfs_settings')->where('id', 1)->first();
-            if ($row) self::refresh($row, self::settings($row)['origin']);
+            if ($row) self::refresh($row);
         }
         return self::render();
     }
 
-    private static function refresh(object $row, string $origin): void
+    private static function refresh(object $row): void
     {
         $old = self::settings($row);
+        if ($old['key'] === '') return;
+        $origin = $old['origin'];
         try {
-            $fresh = self::fetch(self::productKey(self::product(), $origin), $origin);
+            $fresh = self::fetch(self::productKey($old['key'], $origin), $origin);
         } catch (ValidationException $e) {
             $fresh = $old;
             $fresh['error'] = $e->validator->errors()->first();
@@ -181,11 +189,14 @@ final class Versions
         $catalog = self::settings($row);
         if ($a['action'] === 'sync') {
             $url = trim($a['product_url']);
-            if (!preg_match('~^(https://[a-z0-9.-]+)/products/([a-zA-Z0-9_-]+)/?$~D', $url, $matches)
-                || $matches[2] !== self::product() || !in_array($matches[1], self::origins(), true)) {
-                self::fail('请填写受信任分发平台的产品页地址。');
+            if (!preg_match('~^(https://[a-z0-9.-]+)/products/([a-zA-Z0-9_-]{1,100})/?$~D', $url, $matches)) {
+                self::fail('请填写完整的 HTTPS 产品页地址，包含 /products/ 和产品标识。');
             }
-            $fresh = self::fetch(self::product(), $matches[1]);
+            if (!self::origins()) self::fail('请先在服务端配置可信分发域名。');
+            if (!in_array($matches[1], self::origins(), true)) {
+                self::fail('该域名不在可信分发域名列表中。');
+            }
+            $fresh = self::fetch($matches[2], $matches[1]);
             $fresh['attempt'] = $fresh['at'];
             $fresh['paused'] = $catalog['paused'];
             self::store($row, $fresh, 'sync', $actor);
@@ -204,8 +215,10 @@ final class Versions
         // 启动和手动检查都读取实时版本，不依赖管理员打开页面。
         if (!$catalog['paused']) {
             $origin = $catalog['origin'];
+            $key = $catalog['key'];
+            if ($key === '') return ['update'=>null];
             try {
-                $fresh = self::fetch(self::productKey(self::product(), $origin), $origin);
+                $fresh = self::fetch(self::productKey($key, $origin), $origin);
             } catch (ValidationException $e) {
                 // A failed live check must not look like "already up to date".
                 abort(503);
@@ -215,7 +228,7 @@ final class Versions
             self::store($row, $fresh, 'sync', null);
             // Respect a concurrent admin pause or distribution host change.
             $catalog = self::settings(DB::table('sfs_settings')->where('id',1)->first());
-            abort_if($catalog['origin'] !== $origin, 503);
+            abort_if($catalog['origin'] !== $origin || $catalog['key'] !== $key, 503);
         }
         $build = (int)$a['build'];
         $abi = self::ABI[intdiv($build,100000)] ?? '';
@@ -242,7 +255,8 @@ final class Versions
     {
         $row = DB::table('sfs_settings')->where('id',1)->first();
         $catalog = self::settings($row);
-        $address = $catalog['origin'].'/products/'.self::product();
+        $address = $catalog['key'] !== '' && $catalog['origin'] !== ''
+            ? $catalog['origin'].'/products/'.$catalog['key'] : '';
         $counts = [];
         $unknown = 0;
         foreach ($catalog['latest'] ?? [] as $abi=>$release) {
